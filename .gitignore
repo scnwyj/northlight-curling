@@ -1,0 +1,6 @@
+out/
+transcripts.tar.gz
+wallet.json
+.makefun/credentials
+*.log
+.DS_Store
