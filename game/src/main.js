@@ -17,7 +17,6 @@ import {
   clamp,
   createStone,
   scoreEnd,
-  shotRock,
   simulateShot,
   stepStones,
   stoneSpeed,
@@ -27,6 +26,7 @@ import { chooseShot, rivalShouldSweep } from './ai.js';
 import { createAudio } from './audio.js';
 import { createRenderer, DIFFICULTY_RECTS } from './render.js';
 import { buildShotState } from './shots.js';
+import { settleCommentary } from './call.js';
 
 const params = new URLSearchParams(window.location.search);
 const seedParam = Number.parseInt(params.get('seed') ?? '', 10);
@@ -173,18 +173,14 @@ function settleShot() {
   state.guardSnapshot = null;
   const hogged = applyHogRule(state.stones, delivered);
   state.sweeping = false;
-  const rock = shotRock(state.stones);
   if (guardViolation) {
     state.message = 'Free guard zone — guard replaced, stone removed';
   } else if (hogged) {
     state.message = 'Short of the hog line — stone removed';
   } else if (delivered && !delivered.active) {
     state.message = 'That one ran out of the house';
-  } else if (rock) {
-    state.message =
-      rock.team === TEAM.player ? 'You sit shot rock' : 'Rival sits shot rock';
   } else {
-    state.message = 'House is empty';
+    state.message = settleCommentary(state.stones, delivered);
   }
   announce(state.message);
   state.phase = 'between';

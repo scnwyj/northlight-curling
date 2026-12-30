@@ -111,7 +111,7 @@ function aimScene() {
   playShot(state, TEAM.player, { angle: 0.005, weight: 33.5, spin: 0.5 });
   playShot(state, TEAM.rival, { angle: 0.075, weight: 40, spin: -0.9 });
   state.phase = 'charge';
-  state.weight = 57;
+  state.weight = 66;
   state.spin = 0.5;
   state.aimAngle = -0.018;
   state.previewPath = simulateShot(
@@ -127,21 +127,21 @@ function aimScene() {
 function scoreScene() {
   const state = baseState();
   state.end = 2;
-  state.score = [3, 1];
-  state.endScores = [[1, 0], [2, 0]];
+  state.score = [5, 1];
+  state.endScores = [[1, 0], [4, 0]];
   state.hammer = TEAM.rival;
-  state.thrown = [MATCH.stonesPerEnd, MATCH.stonesPerEnd];
   playShot(state, TEAM.player, { angle: 0.03, weight: 39.5, spin: -0.6 });
   playShot(state, TEAM.rival, { angle: -0.05, weight: 41, spin: 0.8 });
   playShot(state, TEAM.player, { angle: -0.015, weight: 40, spin: 0.7 });
   playShot(state, TEAM.rival, { angle: 0.02, weight: 34, spin: -0.5 });
   playShot(state, TEAM.player, { angle: 0.085, weight: 39, spin: -0.9 });
-  playShot(state, TEAM.rival, { angle: -0.01, weight: 72, spin: 0.3 });
+  playShot(state, TEAM.rival, { angle: 0.01, weight: 68, spin: -0.3 });
   playShot(state, TEAM.player, { angle: -0.06, weight: 40.5, spin: 0.8 });
   playShot(state, TEAM.rival, { angle: 0.045, weight: 39, spin: -0.7 });
+  state.thrown = [MATCH.stonesPerEnd, MATCH.stonesPerEnd];
   state.phase = 'endBanner';
-  state.banner = { title: 'You score 2', sub: 'End 2 done · You 3 — 1 Rival' };
-  state.message = 'End 2 done · You 3 — 1 Rival';
+  state.banner = { title: 'You score 4!', sub: 'End 2 done · You 5 — 1 Rival' };
+  state.message = 'End 2 done · You 5 — 1 Rival';
   return state;
 }
 

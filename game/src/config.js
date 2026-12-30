@@ -31,7 +31,7 @@ export const HOUSE = {
 };
 
 export const STONE = {
-  radius: 17,
+  radius: 19,
   /** Ice friction, px/s^2. A draw to the button needs ~sqrt(2*a*864) ≈ 348 px/s. */
   friction: 70,
   /** Below this speed a stone is at rest. */
@@ -70,25 +70,28 @@ export const DIFFICULTY = [
 ];
 
 export const PALETTE = {
-  backdropTop: '#0a1626',
-  backdropBottom: '#12283f',
-  board: '#1d3249',
-  boardEdge: '#2e4a66',
-  iceTop: '#eaf4fb',
-  iceBottom: '#cfe4f2',
-  iceLine: 'rgba(70,110,150,0.35)',
-  hogLine: '#d64550',
-  ringOuter: '#2b6cb0',
-  ringMid: '#f4f8fb',
-  ringInner: '#d64550',
-  button: '#f4f8fb',
-  graniteTop: '#9aa7b4',
-  graniteMid: '#6b7885',
-  graniteLow: '#454f5a',
-  player: '#f59e0b',
+  backdropTop: '#050d1d',
+  backdropBottom: '#0d2138',
+  board: '#142a42',
+  boardEdge: '#274b6e',
+  // Night ice: deep blue, so the aurora reflections, warm lantern light and
+  // bright stone caps carry the scene instead of a pale empty sheet.
+  iceTop: '#3d6f9e',
+  iceMid: '#2c5684',
+  iceBottom: '#1e4066',
+  iceLine: 'rgba(210,235,255,0.5)',
+  hogLine: '#ff4757',
+  ringOuter: '#1d6fe0',
+  ringMid: '#f2f7fc',
+  ringInner: '#e8263f',
+  button: '#f2f7fc',
+  graniteTop: '#c3cedb',
+  graniteMid: '#7d8b9c',
+  graniteLow: '#3d4756',
+  player: '#ffb020',
   playerDark: '#b45309',
-  rival: '#8b5cf6',
-  rivalDark: '#5b21b6',
+  rival: '#a855f7',
+  rivalDark: '#6d28d9',
   panel: 'rgba(13,27,43,0.92)',
   panelEdge: 'rgba(140,190,230,0.35)',
   text: '#eef5fb',
