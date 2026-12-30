@@ -10,14 +10,21 @@ import { DIFFICULTY, FIELD, FONT, HOUSE, MATCH, PALETTE, SHEET, SHOT, STONE, TEA
 import { inHouse } from './physics.js';
 import { cameraForState, easeCamera } from './camera.js';
 import { calledShot, houseCount, shotRockCall } from './call.js';
+import { OPPONENTS, opponentForStage, statsLine } from './cup.js';
 
 /** Clickable difficulty buttons on the title screen (logical coordinates). */
 export const DIFFICULTY_RECTS = DIFFICULTY.map((_, i) => ({
   x: FIELD.width / 2 - 252 + i * 172,
-  y: 472,
+  y: 556,
   w: 156,
-  h: 46,
+  h: 44,
 }));
+
+/** Clickable mode buttons on the title screen: Aurora Cup or Exhibition. */
+export const MODE_RECTS = [
+  { x: FIELD.width / 2 - 262, y: 492, w: 252, h: 48 },
+  { x: FIELD.width / 2 + 10, y: 492, w: 252, h: 48 },
+];
 
 const SPIN_LABELS = ['Strong in-turn', 'In-turn', 'Straight', 'Out-turn', 'Strong out-turn'];
 
@@ -55,9 +62,9 @@ function paintRink() {
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, FIELD.width, FIELD.height);
   const ribbons = [
-    ['rgba(52,255,170,0.30)', 30, 90],
-    ['rgba(56,189,248,0.24)', 70, 150],
-    ['rgba(192,132,252,0.20)', 0, 60],
+    ['rgba(52,255,170,0.42)', 10, 110],
+    ['rgba(56,189,248,0.34)', 55, 170],
+    ['rgba(192,132,252,0.28)', -15, 80],
   ];
   for (const [color, lift, thick] of ribbons) {
     ctx.fillStyle = color;
@@ -76,6 +83,44 @@ function paintRink() {
     ctx.fillRect(stars() * FIELD.width, stars() * 84, 1.6, 1.6);
   }
   ctx.globalAlpha = 1;
+  // Pine silhouettes and a lantern-lit cabin on the far shore.
+  ctx.fillStyle = 'rgba(3,14,24,0.92)';
+  const pines = speckle(2024);
+  for (let i = 0; i < 26; i++) {
+    const x = 16 + i * 50 + pines() * 22;
+    const h = 34 + pines() * 40;
+    if (x > 1060 && x < 1230) continue; // keep the cabin clearing open
+    ctx.beginPath();
+    ctx.moveTo(x, 96 - h);
+    ctx.lineTo(x - 13, 96);
+    ctx.lineTo(x + 13, 96);
+    ctx.closePath();
+    ctx.fill();
+  }
+  // Cabin: dark timber, snow roof, warm windows, chimney smoke.
+  ctx.fillStyle = '#10233a';
+  ctx.fillRect(1108, 52, 92, 44);
+  ctx.fillStyle = '#0a1a2e';
+  ctx.beginPath();
+  ctx.moveTo(1098, 54);
+  ctx.lineTo(1154, 24);
+  ctx.lineTo(1210, 54);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(235,246,255,0.85)';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(1102, 52);
+  ctx.lineTo(1154, 26);
+  ctx.lineTo(1206, 52);
+  ctx.stroke();
+  ctx.fillStyle = '#ffd98a';
+  ctx.fillRect(1122, 66, 16, 14);
+  ctx.fillRect(1162, 66, 16, 14);
+  ctx.fillStyle = 'rgba(255,205,110,0.35)';
+  ctx.beginPath();
+  ctx.arc(1150, 74, 34, 0, Math.PI * 2);
+  ctx.fill();
 
   // Boards around the sheet.
   const bx = SHEET.left - 18;
@@ -619,7 +664,7 @@ export function createRenderer(canvas) {
     text('YOU', 520, 32, 15, PALETTE.player, 'center', 800);
     text(String(state.score[TEAM.player]), 520, 58, 27, PALETTE.text, 'center', 800);
     text('—', FIELD.width / 2, 50, 24, PALETTE.muted, 'center', 700);
-    text('RIVAL', 760, 32, 15, PALETTE.rival, 'center', 800);
+    text(opponentForStage(state.cupStage || 0).name.toUpperCase(), 760, 32, 14, PALETTE.rival, 'center', 800);
     text(String(state.score[TEAM.rival]), 760, 58, 27, PALETTE.text, 'center', 800);
     // Hammer badge: last-stone advantage, drawn as a small hammer glyph.
     const hammerX = state.hammer === TEAM.player ? 578 : 702;
@@ -641,6 +686,7 @@ export function createRenderer(canvas) {
     }
     text('YOU', 862, 34, 11, PALETTE.muted, 'right', 700);
     text('RIVAL', 862, 58, 11, PALETTE.muted, 'right', 700);
+    if (state.mode === 'cup') text(`AURORA CUP · MATCH ${(state.cupStage || 0) + 1} OF 3`, 60, 63, 11, PALETTE.accent, 'left', 800);
     const turnText =
       state.phase === 'aim' || state.phase === 'charge'
         ? 'Your stone'
@@ -745,9 +791,63 @@ export function createRenderer(canvas) {
     if (state.phase === 'charge') {
       text(`${Math.round(state.weight)}%`, mx + mw + 12, my + 10, 19, PALETTE.text, 'left', 800);
     }
-    // Controls (right).
-    text('Mouse aim · ←/→ fine aim · wheel spin', 1216, 664, 14.5, PALETTE.muted, 'right', 600);
-    text('Hold mouse / Space while sliding to SWEEP', 1216, 688, 14.5, PALETTE.muted, 'right', 600);
+    // Aurora Surge meter (right): sweeping charges it, full charge surges.
+    const surge = state.surge || 0;
+    text(state.surgeActive ? 'AURORA SURGE!' : 'AURORA SURGE — sweep to charge', 1216, 656, 12.5,
+      state.surgeActive ? '#34ffb0' : PALETTE.muted, 'right', 800);
+    ctx.fillStyle = 'rgba(255,255,255,0.1)';
+    roundedRect(ctx, 884, 668, 332, 18, 9);
+    ctx.fill();
+    if (surge > 1) {
+      const sg = ctx.createLinearGradient(884, 0, 1216, 0);
+      sg.addColorStop(0, '#0ea5e9');
+      sg.addColorStop(0.6, '#34ffb0');
+      sg.addColorStop(1, '#c084fc');
+      ctx.fillStyle = sg;
+      roundedRect(ctx, 884, 668, (332 * surge) / 100, 18, 9);
+      ctx.fill();
+    }
+    ctx.strokeStyle = state.surgeActive ? '#34ffb0' : 'rgba(255,255,255,0.3)';
+    ctx.lineWidth = state.surgeActive ? 2.5 : 1;
+    roundedRect(ctx, 884, 668, 332, 18, 9);
+    ctx.stroke();
+    text('Mouse aim · Q/E spin · hold to sweep', 1216, 700, 12.5, PALETTE.muted, 'right', 600);
+  }
+
+  // The rival skip speaks: name plate and a line of dialogue.
+  function drawSpeech(state) {
+    if (!state.speech || !(state.speechTimer > 0)) return;
+    if (state.screen !== 'play' && state.screen !== 'paused') return;
+    const opp = opponentForStage(state.cupStage || 0);
+    panel(748, 134, 484, 58, 14);
+    ctx.beginPath();
+    ctx.arc(778, 163, 16, 0, Math.PI * 2);
+    ctx.fillStyle = PALETTE.rival;
+    ctx.fill();
+    text(opp.name[0], 778, 164, 17, '#ffffff', 'center', 800);
+    text(`${opp.name} · ${opp.epithet}`, 804, 150, 12.5, PALETTE.rival, 'left', 800);
+    text(`“${state.speech}”`, 804, 174, 15, PALETTE.text, 'left', 600);
+  }
+
+  // A sweeper silhouette leaning over the brush, for the poster title.
+  function drawSweeper(x, y, scale, color) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(scale, scale);
+    ctx.strokeStyle = color;
+    ctx.fillStyle = color;
+    ctx.lineCap = 'round';
+    ctx.lineWidth = 9;
+    ctx.beginPath(); ctx.moveTo(0, -52); ctx.lineTo(16, -14); ctx.stroke(); // torso leaning in
+    ctx.beginPath(); ctx.arc(4, -64, 11, 0, Math.PI * 2); ctx.fill(); // head
+    ctx.lineWidth = 7;
+    ctx.beginPath(); ctx.moveTo(14, -30); ctx.lineTo(44, 6); ctx.stroke(); // arms to brush
+    ctx.beginPath(); ctx.moveTo(16, -14); ctx.lineTo(-4, 26); ctx.stroke(); // legs
+    ctx.beginPath(); ctx.moveTo(16, -14); ctx.lineTo(30, 24); ctx.stroke();
+    ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.moveTo(44, 6); ctx.lineTo(58, 30); ctx.stroke(); // broom shaft
+    roundedRect(ctx, 48, 28, 26, 9, 4); ctx.fill(); // brush head
+    ctx.restore();
   }
 
   function drawBanner(state) {
@@ -781,35 +881,73 @@ export function createRenderer(canvas) {
   }
 
   function drawTitle(state, time) {
-    ctx.fillStyle = 'rgba(6,16,28,0.55)';
-    ctx.fillRect(0, 0, FIELD.width, FIELD.height);
-    panel(290, 104, 700, 512, 24);
-    text('NORTHLIGHT', FIELD.width / 2, 168, 58, PALETTE.text, 'center', 800);
-    text('C U R L I N G', FIELD.width / 2, 214, 30, PALETTE.accent, 'center', 800);
-    text('Four ends against the rival skip. Closest to the button scores.', FIELD.width / 2, 256, 18.5, PALETTE.muted, 'center', 600);
-    const how = [
-      'Aim with the mouse (←/→ for fine aim). Q/E or wheel sets the spin —',
-      'the stone curls sideways as it slows, so aim off and let it bend in.',
-      'Hold mouse / Space to charge the weight, release to deliver.',
-      'While your stone slides, hold to SWEEP: it runs farther and straighter.',
-      'Guards are protected early — draw behind them, then fight for shot rock.',
-    ];
-    how.forEach((lineText, i) => text(lineText, FIELD.width / 2, 298 + i * 27, 17, PALETTE.text, 'center', 600));
-    text('RIVAL STRENGTH', FIELD.width / 2, 452, 13, PALETTE.muted, 'center', 800);
-    DIFFICULTY_RECTS.forEach((rect, i) => {
-      const selected = state.difficulty === i;
-      ctx.fillStyle = selected ? PALETTE.accent : 'rgba(255,255,255,0.08)';
+    // Poster title: aurora sky over the live rink, stones in the house,
+    // the cup ladder and mode choice on a panel below.
+    const sky = ctx.createLinearGradient(0, 0, 0, 330);
+    sky.addColorStop(0, 'rgba(3,10,24,0.88)');
+    sky.addColorStop(1, 'rgba(3,10,24,0)');
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, FIELD.width, 330);
+    for (let i = 0; i < 3; i++) {
+      const sway = Math.sin(time * 0.7 + i * 1.7) * 26;
+      ctx.fillStyle = ['rgba(52,255,170,0.30)', 'rgba(56,189,248,0.24)', 'rgba(192,132,252,0.20)'][i];
+      ctx.beginPath();
+      ctx.moveTo(-40, 66 + i * 34 + sway * 0.3);
+      ctx.bezierCurveTo(340, -26 + i * 30 + sway, 780, 118 + i * 26 - sway, 1320, 6 + i * 34);
+      ctx.lineTo(1320, 58 + i * 34);
+      ctx.bezierCurveTo(780, 168 + i * 26 - sway, 340, 26 + i * 30 + sway, -40, 118 + i * 34);
+      ctx.closePath();
+      ctx.fill();
+    }
+    text('NORTHLIGHT CURLING', FIELD.width / 2, 92, 64, PALETTE.text, 'center', 800);
+    text('AURORA CUP — sweep to charge the aurora, steal the house', FIELD.width / 2, 142, 25, '#34ffb0', 'center', 800);
+    text('Real rules: guards, hammer, free-guard zone · spin, weight & sweeping in your hands', FIELD.width / 2, 176, 17.5, PALETTE.muted, 'center', 600);
+    drawSweeper(872, 470, 1.15, 'rgba(4,16,30,0.88)');
+    panel(210, 462, 860, 240, 24);
+    MODE_RECTS.forEach((rect, i) => {
+      const selected = (state.mode || 'cup') === (i === 0 ? 'cup' : 'exhibition');
+      ctx.fillStyle = selected ? '#34ffb0' : 'rgba(255,255,255,0.08)';
       roundedRect(ctx, rect.x, rect.y, rect.w, rect.h, 12);
       ctx.fill();
       ctx.strokeStyle = selected ? '#ffffff' : 'rgba(255,255,255,0.25)';
       ctx.lineWidth = selected ? 2.5 : 1.2;
       roundedRect(ctx, rect.x, rect.y, rect.w, rect.h, 12);
       ctx.stroke();
-      text(DIFFICULTY[i].name, rect.x + rect.w / 2, rect.y + rect.h / 2, 19, selected ? '#0b2239' : PALETTE.text, 'center', 800);
+      text(i === 0 ? '🏆 AURORA CUP' : 'EXHIBITION', rect.x + rect.w / 2, rect.y + 17, 19,
+        selected ? '#06281a' : PALETTE.text, 'center', 800);
+      text(i === 0 ? '3 rival skips, rising strength' : 'one match, your choice of rival',
+        rect.x + rect.w / 2, rect.y + 37, 12.5, selected ? '#0b4a30' : PALETTE.muted, 'center', 600);
     });
+    if ((state.mode || 'cup') === 'cup') {
+      OPPONENTS.forEach((opp, i) => {
+        const x = 252 + i * 268;
+        const current = (state.cupStage || 0) === i;
+        ctx.fillStyle = current ? 'rgba(168,85,247,0.30)' : 'rgba(255,255,255,0.06)';
+        roundedRect(ctx, x, 552, 248, 62, 12);
+        ctx.fill();
+        ctx.strokeStyle = current ? PALETTE.rival : 'rgba(255,255,255,0.2)';
+        ctx.lineWidth = current ? 2.5 : 1;
+        roundedRect(ctx, x, 552, 248, 62, 12);
+        ctx.stroke();
+        text(`${i + 1}. ${opp.name}`, x + 124, 574, 17, PALETTE.text, 'center', 800);
+        text(`${opp.epithet} · ${DIFFICULTY[opp.difficulty].name}`, x + 124, 597, 13, PALETTE.muted, 'center', 600);
+      });
+    } else {
+      text('RIVAL STRENGTH', FIELD.width / 2, 546, 12.5, PALETTE.muted, 'center', 800);
+      DIFFICULTY_RECTS.forEach((rect, i) => {
+        const selected = state.difficulty === i;
+        ctx.fillStyle = selected ? PALETTE.accent : 'rgba(255,255,255,0.08)';
+        roundedRect(ctx, rect.x, rect.y, rect.w, rect.h, 12);
+        ctx.fill();
+        text(DIFFICULTY[i].name, rect.x + rect.w / 2, rect.y + rect.h / 2, 19,
+          selected ? '#0b2239' : PALETTE.text, 'center', 800);
+      });
+    }
+    text('Mouse aim · Q/E spin · hold to charge, release to deliver · hold while sliding to sweep & surge',
+      FIELD.width / 2, 640, 15, PALETTE.text, 'center', 600);
     const pulse = 0.75 + 0.25 * Math.sin(time * 3.2);
     ctx.globalAlpha = pulse;
-    text('Click or press Enter to play', FIELD.width / 2, 566, 22, PALETTE.warn, 'center', 800);
+    text('Click or press Enter to play', FIELD.width / 2, 674, 22, PALETTE.warn, 'center', 800);
     ctx.globalAlpha = 1;
   }
 
@@ -822,7 +960,7 @@ export function createRenderer(canvas) {
     const tied = state.score[TEAM.player] === state.score[TEAM.rival];
     text(tied ? 'Honours even' : won ? 'You take the match!' : 'The rival takes it', 450, 216, 42, PALETTE.text, 'center', 800);
     text(
-      `${state.score[TEAM.player]} — ${state.score[TEAM.rival]}  ·  ${DIFFICULTY[state.difficulty].name} rival`,
+      `${state.score[TEAM.player]} — ${state.score[TEAM.rival]}  ·  vs ${opponentForStage(state.cupStage || 0).name} (${DIFFICULTY[state.difficulty].name})`,
       450,
       262,
       21,
@@ -831,7 +969,19 @@ export function createRenderer(canvas) {
       700,
     );
     scoreTable(state, 450, 316);
-    text('Press Enter or click to play again', 450, 508, 21, PALETTE.warn, 'center', 800);
+    if (state.stats) text(statsLine(state.stats), 450, 448, 15.5, PALETTE.accent, 'center', 700);
+    const outcome =
+      state.mode === 'cup'
+        ? state.cupOutcome === 'champion'
+          ? '🏆 AURORA CUP CHAMPION — the lights are yours'
+          : state.cupOutcome === 'advance'
+            ? `Next: ${opponentForStage((state.cupStage || 0) + 1).name}, ${opponentForStage((state.cupStage || 0) + 1).epithet}`
+            : 'The cup run ends here — the ladder resets'
+        : '';
+    if (outcome) text(outcome, 450, 478, 18, '#34ffb0', 'center', 800);
+    text(
+      state.cupOutcome === 'advance' ? 'Press Enter for the next match' : 'Press Enter or click to continue',
+      450, 516, 21, PALETTE.warn, 'center', 800);
   }
 
   function draw(state, time) {
@@ -893,10 +1043,13 @@ export function createRenderer(canvas) {
 
     // Screen space from here: scoreboard, chips, controls, overlays.
     ctx.setTransform(view.scale, 0, 0, view.scale, view.x, view.y);
-    drawHud(state);
-    drawCallChips(state);
-    drawBottom(state);
-    drawBanner(state);
+    if (state.screen !== 'title') {
+      drawHud(state);
+      drawCallChips(state);
+      drawSpeech(state);
+      drawBottom(state);
+      drawBanner(state);
+    }
     if (state.screen === 'title') drawTitle(state, time);
     else if (state.screen === 'over') drawOver(state);
     else if (state.screen === 'paused') {

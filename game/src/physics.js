@@ -3,7 +3,7 @@
 // screenshot scenes. A stone slides with ice friction, curls sideways as it
 // slows (more curl late, as on real ice), and trades momentum in elastic
 // collisions. Sweeping the moving stone cuts its friction and its curl.
-import { HOUSE, SHEET, SHOT, STONE, SWEEP } from './config.js';
+import { HOUSE, SHEET, SHOT, STONE, SURGE, SWEEP } from './config.js';
 
 let nextId = 1;
 
@@ -68,14 +68,18 @@ export function stepStones(stones, dt, swept, events) {
     const ux = s.vx / speed;
     const uy = s.vy / speed;
     const sweeping = s === swept;
+    // Aurora Surge: a fully charged sweep drops friction far below ordinary
+    // sweeping and holds the line almost straight (see config SURGE).
+    const surging = sweeping && s.surge;
     // Friction opposes travel.
-    const friction = STONE.friction * (sweeping ? SWEEP.frictionScale : 1);
+    const friction =
+      STONE.friction * (surging ? SURGE.frictionScale : sweeping ? SWEEP.frictionScale : 1);
     let ax = -ux * friction;
     let ay = -uy * friction;
     // Curl: sideways acceleration to the right of travel for positive spin,
     // growing as the stone slows — the bend comes late, like real ice.
     const late = Math.min(1, Math.max(0, 1 - speed / 380));
-    const curl = s.spin * STONE.curl * (0.3 + 0.7 * late) * (sweeping ? SWEEP.curlScale : 1);
+    const curl = s.spin * STONE.curl * (0.3 + 0.7 * late) * (surging ? SURGE.curlScale : sweeping ? SWEEP.curlScale : 1);
     ax += -uy * curl;
     ay += ux * curl;
     s.vx += ax * dt;

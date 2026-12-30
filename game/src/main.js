@@ -7,13 +7,14 @@
 // ?seed=N fixes the rival's errors. ?shot=cover|aim|score|final stages that
 // scene for a screenshot. ?selftest=1 runs headless checks and reports in the
 // page status line.
-import { DIFFICULTY, MATCH, SHEET, SHOT, STEP, TEAM } from './config.js';
+import { DIFFICULTY, MATCH, SHEET, SHOT, STEP, SURGE, TEAM } from './config.js';
 import { createRandom } from './random.js';
 import {
   anyMoving,
   applyFreeGuardRule,
   applyHogRule,
   freeGuardStones,
+  inHouse,
   clamp,
   createStone,
   scoreEnd,
@@ -24,7 +25,8 @@ import {
 } from './physics.js';
 import { chooseShot, rivalShouldSweep } from './ai.js';
 import { createAudio } from './audio.js';
-import { createRenderer, DIFFICULTY_RECTS } from './render.js';
+import { createRenderer, DIFFICULTY_RECTS, MODE_RECTS } from './render.js';
+import { createStats, opponentForStage } from './cup.js';
 import { buildShotState } from './shots.js';
 import { settleCommentary } from './call.js';
 
@@ -64,6 +66,16 @@ function createState() {
     nextPhase: null,
     trailTimer: 0,
     guardSnapshot: null,
+    // Aurora Cup ladder and signature mechanic (see cup.js / config SURGE).
+    mode: 'cup', // 'cup' championship ladder | 'exhibition' single match
+    cupStage: 0, // which rival skip on the ladder
+    cupOutcome: null, // 'advance' | 'champion' | 'eliminated' after a cup match
+    stats: createStats(),
+    surge: 0, // aurora meter 0..100, charged by sweeping
+    surgeActive: false,
+    speech: '',
+    speechTimer: 0,
+    shotSnapshot: null,
   };
 }
 
@@ -86,16 +98,33 @@ function currentTeam() {
   return thrownTotal % 2 === 0 ? firstTeam() : 1 - firstTeam();
 }
 
+function opponent() {
+  return opponentForStage(state.cupStage);
+}
+
+function setSpeech(text) {
+  state.speech = text;
+  state.speechTimer = 3.4;
+}
+
 function resetMatch() {
   state.score = [0, 0];
   state.endScores = [];
   state.end = 1;
   state.hammer = TEAM.player; // you hold the hammer first; the rival opens with a guard
+  state.stats = createStats();
+  state.surge = 0;
+  state.surgeActive = false;
+  state.cupOutcome = null;
+  if (state.mode === 'cup') state.difficulty = opponent().difficulty;
+  setSpeech(opponent().lines.intro);
   startEnd();
 }
 
 function startEnd() {
   state.stones = [];
+  state.surge = 0;
+  state.surgeActive = false;
   state.thrown = [0, 0];
   state.banner = null;
   state.screen = 'play';
@@ -139,7 +168,7 @@ function beginTurn() {
     );
     state.spin = state.aiShot.spin;
     state.previewPath = simulateShot(state.stones, TEAM.rival, state.aiShot, true).path;
-    state.message = `${state.aiShot.label}…`;
+    state.message = `${opponent().name}: ${state.aiShot.label}…`;
   }
 }
 
@@ -150,7 +179,12 @@ function deliver(team, shot) {
     deliveriesBefore < 4
       ? freeGuardStones(state.stones, team).map((s) => ({ id: s.id, x: s.x, y: s.y }))
       : null;
+  state.shotSnapshot = {
+    team,
+    rivalActive: state.stones.filter((o) => o.active && o.team === TEAM.rival).length,
+  };
   const stone = createStone(team, SHEET.deliveryX, SHEET.centerY);
+  stone.surge = false;
   stone.delivered = true;
   const speed = weightToSpeed(shot.weight);
   stone.vx = Math.cos(shot.angle) * speed;
@@ -163,7 +197,9 @@ function deliver(team, shot) {
   state.previewPath = null;
   state.phase = team === TEAM.player ? 'slide' : 'aiSlide';
   state.message =
-    team === TEAM.player ? 'Hold mouse / Space to SWEEP — farther and straighter' : 'Rival stone sliding…';
+    team === TEAM.player
+      ? 'Hold to SWEEP — charge the aurora, ride the surge'
+      : `${opponent().name}'s stone sliding…`;
   audio.release();
 }
 
@@ -182,6 +218,24 @@ function settleShot() {
   } else {
     state.message = settleCommentary(state.stones, delivered);
   }
+  // Stats card and rival voice, from what the shot actually did.
+  if (state.shotSnapshot && state.shotSnapshot.team === TEAM.player && delivered) {
+    state.stats.stones++;
+    if (inHouse(delivered)) state.stats.inHouse++;
+    const rivalNow = state.stones.filter((o) => o.active && o.team === TEAM.rival).length;
+    state.stats.takeouts += Math.max(0, state.shotSnapshot.rivalActive - rivalNow);
+    const call = settleCommentary(state.stones, delivered);
+    if (call.startsWith('Shot rock')) {
+      state.stats.shotRocks++;
+      setSpeech(opponent().lines.playerShotRock);
+    }
+  } else if (state.shotSnapshot && state.shotSnapshot.team === TEAM.rival) {
+    if (settleCommentary(state.stones, delivered).startsWith('Rival steals')) {
+      setSpeech(opponent().lines.rivalShotRock);
+    }
+  }
+  state.shotSnapshot = null;
+  state.surgeActive = false;
   announce(state.message);
   state.phase = 'between';
   state.timer = 0.85;
@@ -207,6 +261,12 @@ function finishEnd() {
           sub: `End ${state.end} done · You ${state.score[0]} — ${state.score[1]} Rival`,
         };
   state.message = state.banner.sub;
+  if (result.team === TEAM.player) {
+    state.stats.bestEnd = Math.max(state.stats.bestEnd, result.points);
+    setSpeech(opponent().lines.playerScores);
+  } else if (result.team === TEAM.rival) {
+    setSpeech(opponent().lines.rivalScores);
+  }
   audio.score(result.points, result.team === TEAM.player);
   announce(`${state.banner.title}. ${state.banner.sub}`);
 }
@@ -216,8 +276,12 @@ function finishMatch() {
   state.phase = 'over';
   state.banner = null;
   const won = state.score[TEAM.player] > state.score[TEAM.rival];
+  if (state.mode === 'cup') {
+    state.cupOutcome = !won ? 'eliminated' : state.cupStage >= 2 ? 'champion' : 'advance';
+    setSpeech(won ? opponent().lines.beaten : opponent().lines.wins);
+  }
   audio.fanfare(won);
-  announce(`Match over. You ${state.score[0]}, rival ${state.score[1]}.`);
+  announce(`Match over. You ${state.score[0]}, ${opponent().name} ${state.score[1]}.`);
 }
 
 function spawnSpray(x, y, count, color) {
@@ -239,6 +303,7 @@ function spawnSpray(x, y, count, color) {
 }
 
 function update(dt) {
+  if (state.speechTimer > 0) state.speechTimer -= dt;
   // Particles always drift and fade.
   for (const p of state.particles) {
     p.life -= dt;
@@ -315,6 +380,32 @@ function update(dt) {
     } else {
       state.sweeping = stone && rivalShouldSweep(stone, state.aiShot ? state.aiShot.kind : 'draw');
     }
+    // Aurora Surge: sweeping charges the meter; at full charge the stone
+    // surges (physics reads stone.surge) while the meter drains.
+    if (state.sweeping && stone && stone.moving) {
+      if (state.phase === 'slide') state.stats.sweepSeconds += dt;
+      if (!state.surgeActive) {
+        state.surge = Math.min(100, state.surge + SURGE.chargeRate * dt);
+        if (state.surge >= 100) {
+          state.surgeActive = true;
+          stone.surge = true;
+          if (state.phase === 'slide') {
+            state.stats.surges++;
+            state.message = 'AURORA SURGE — the lights sweep with you!';
+            setSpeech(opponent().lines.surge);
+          }
+          spawnSpray(stone.x, stone.y, 26, 'rgba(52,255,170,0.95)');
+          audio.score(1, true);
+        }
+      }
+    }
+    if (state.surgeActive) {
+      state.surge = Math.max(0, state.surge - SURGE.drainRate * dt);
+      if (state.surge <= 0) {
+        state.surgeActive = false;
+        if (stone) stone.surge = false;
+      }
+    }
     const events = [];
     let remaining = dt;
     while (remaining > 0) {
@@ -351,6 +442,20 @@ function update(dt) {
 function startFromTitle() {
   audio.unlock();
   audio.click();
+  if (state.screen === 'over' && state.mode === 'cup') {
+    if (state.cupOutcome === 'advance') {
+      state.cupStage++;
+      resetMatch();
+      return;
+    }
+    // Champion or eliminated: back to the title, ladder reset.
+    state.cupStage = 0;
+    state.cupOutcome = null;
+    state.screen = 'title';
+    state.phase = 'title';
+    state.stones = [];
+    return;
+  }
   resetMatch();
 }
 
@@ -371,10 +476,18 @@ canvas.addEventListener('pointerdown', (event) => {
   mouseDown = true;
   if (state.screen === 'title') {
     const point = renderer.toField(event);
+    const modePicked = MODE_RECTS.findIndex(
+      (r) => point.x >= r.x && point.x <= r.x + r.w && point.y >= r.y && point.y <= r.y + r.h,
+    );
+    if (modePicked >= 0) {
+      state.mode = modePicked === 0 ? 'cup' : 'exhibition';
+      audio.click();
+      return;
+    }
     const picked = DIFFICULTY_RECTS.findIndex(
       (r) => point.x >= r.x && point.x <= r.x + r.w && point.y >= r.y && point.y <= r.y + r.h,
     );
-    if (picked >= 0) {
+    if (picked >= 0 && state.mode === 'exhibition') {
       state.difficulty = picked;
       audio.click();
       return;
@@ -420,8 +533,11 @@ window.addEventListener('keydown', (event) => {
     return;
   }
   if (state.screen === 'title') {
-    if (code === 'Digit1' || code === 'Digit2' || code === 'Digit3') {
-      state.difficulty = Number(code.slice(-1)) - 1;
+    if (code === 'KeyT') {
+      state.mode = state.mode === 'cup' ? 'exhibition' : 'cup';
+    } else if (code === 'Digit1' || code === 'Digit2' || code === 'Digit3') {
+      if (state.mode === 'exhibition') state.difficulty = Number(code.slice(-1)) - 1;
+      else state.cupStage = Number(code.slice(-1)) - 1;
     } else if (code === 'Enter' || code === 'Space') startFromTitle();
     return;
   }
@@ -492,7 +608,7 @@ if (shotName) {
 } else if (params.get('selftest')) {
   runSelfTest();
 } else {
-  announce('Northlight Curling. Click or press Enter to play.');
+  announce('Northlight Curling, Aurora Cup. Click or press Enter to play.');
   let last = performance.now();
   const frame = (now) => {
     requestAnimationFrame(frame);
@@ -557,6 +673,23 @@ function runSelfTest() {
     }
   }
   check(`full match completes (${totals[0]}-${totals[1]})`, totals[0] + totals[1] >= 0);
+  // Aurora Surge: a surging swept stone outruns an ordinarily swept one.
+  const surgeRun = (surge) => {
+    const st = createStone(TEAM.player, SHEET.deliveryX, SHEET.centerY);
+    st.vx = weightToSpeed(30);
+    st.moving = true;
+    st.surge = surge;
+    const arr = [st];
+    let t = 0;
+    while (anyMoving(arr) && t < 30) { stepStones(arr, STEP, st, null); t += STEP; }
+    return st.x;
+  };
+  check('aurora surge outruns sweeping', surgeRun(true) > surgeRun(false) + 40);
+  // Cup ladder escalates Club -> Pro -> Elite with named skips.
+  check(
+    'aurora cup ladder escalates',
+    [0, 1, 2].every((i) => opponentForStage(i).difficulty === i && opponentForStage(i).name.length > 3),
+  );
   const summary = results.join(' · ');
   status.textContent = summary;
   document.title = results.every((r) => r.startsWith('PASS')) ? 'SELFTEST PASS' : 'SELFTEST FAIL';

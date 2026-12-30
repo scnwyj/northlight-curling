@@ -5,6 +5,7 @@
 import { MATCH, SHEET, TEAM } from './config.js';
 import { createRandom } from './random.js';
 import { createStone, simulateShot, stepStones, weightToSpeed } from './physics.js';
+import { createStats } from './cup.js';
 
 function baseState() {
   return {
@@ -31,6 +32,15 @@ function baseState() {
     timer: 0,
     nextPhase: null,
     trailTimer: 0,
+    mode: 'cup',
+    cupStage: 1,
+    cupOutcome: null,
+    stats: { ...createStats(), stones: 9, inHouse: 7, shotRocks: 3, takeouts: 2, surges: 1, bestEnd: 3 },
+    surge: 0,
+    surgeActive: false,
+    speech: '',
+    speechTimer: 0,
+    shotSnapshot: null,
   };
 }
 
@@ -97,6 +107,7 @@ function coverScene(random) {
   state.phase = 'slide';
   state.message = 'Sweeping hard — hold mouse / Space to SWEEP';
   state.weight = 38;
+  state.surge = 86;
   return state;
 }
 
@@ -121,6 +132,9 @@ function aimScene() {
     true,
   ).path;
   state.message = 'Charging the takeout — release to deliver';
+  state.surge = 64;
+  state.speech = 'A lucky line. I will take it back.';
+  state.speechTimer = 3;
   return state;
 }
 
@@ -155,6 +169,20 @@ function finalScene(random) {
   state.endScores = [[2, 0], [1, 2], [0, 2], [3, 0]];
   state.thrown = [MATCH.stonesPerEnd, MATCH.stonesPerEnd];
   state.message = 'Match over — you take it 6 to 4';
+  state.cupStage = 2;
+  state.cupOutcome = 'champion';
+  state.difficulty = 2;
+  return state;
+}
+
+function coverPoster(random) {
+  // The cover is the game's poster title screen over a real staged house:
+  // aurora sky, lantern cabin, stones around the button, cup ladder below.
+  const state = coverScene(random);
+  state.screen = 'title';
+  state.phase = 'title';
+  state.sweeping = false;
+  state.cupStage = 0;
   return state;
 }
 
@@ -163,6 +191,6 @@ export function buildShotState(name, seed) {
   if (name === 'aim') return aimScene();
   if (name === 'score') return scoreScene();
   if (name === 'final') return finalScene(random);
-  return coverScene(random);
+  return coverPoster(random);
 }
 

@@ -103,3 +103,20 @@ export const PALETTE = {
 
 export const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 export const BEST_KEY = 'northlight-curling.best';
+
+/** Public entry title: one-line mechanism hook plus depth signals. */
+export const GAME_TITLE =
+  'Northlight Curling — Aurora Cup: sweep to charge the aurora and steal the house · 3-skip championship · 4 ends';
+
+/**
+ * Aurora Surge, the signature mechanic: sweeping charges the aurora meter;
+ * at full charge the stone surges — friction drops hard and the line holds
+ * almost straight while the meter drains. Sweep early to bank charge, then
+ * ride the surge through the house.
+ */
+export const SURGE = {
+  chargeRate: 26, // meter points per second of sweeping
+  drainRate: 42, // meter points per second while surging
+  frictionScale: 0.62, // vs SWEEP.frictionScale while merely sweeping
+  curlScale: 0.12,
+};
