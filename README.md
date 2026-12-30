@@ -1,4 +1,4 @@
-# Northlight Curling — Aurora Cup: sweep to charge the aurora and steal the house · 3-skip championship · 4 ends
+# Northlight Curling — Aurora Cup championship, local 2-player versus, precision challenge · rink & stone skins · sweep to charge the aurora and steal the house
 
 [![make.fun](https://make.fun/badge/best-curling-game-20261228-2125.svg)](https://make.fun/bounty/best-curling-game-20261228-2125)
 [![rank](https://make.fun/badge/best-curling-game-20261228-2125/scnwyj/northlight-curling/rank.svg)](https://make.fun/bounty/best-curling-game-20261228-2125)
@@ -20,6 +20,19 @@ files — no build step, no libraries, no network requests.
   you climb. Exhibition mode plays a single match at your chosen strength.
 - **A rival skip that thinks:** it plans guards, draws, freezes and takeouts
   by simulating shots with the game's own physics, at three strengths.
+- **Five match styles:** the Aurora Cup ladder, a 2-end Quick Match, the
+  Classic 4-end exhibition, **local 2-player versus** (hotseat pass-and-play,
+  amber vs violet, hammer rules for both humans), and a **Precision
+  Challenge** — six stones at the button for ring points (100/60/35/20),
+  stones staying live so you can nudge your own closer.
+- **Rink & stone skins:** four sheets (Aurora Night, Cabin Amber, Glacier
+  Day, Neon Arena) and four stone sets (Classic Caps, Gold Trim, Aurora
+  Glass, Raw Granite), picked on the title screen and remembered between
+  visits. Cosmetic only — the same shot plays the same on every sheet.
+- **Impact feel:** collision sparks and shockwave rings scaled by the hit,
+  a granite thump under hard clacks, camera shake, TAKEOUT! call-outs,
+  confetti over a scored end, fading slide wakes behind every stone and an
+  aurora-coloured trail while surging.
 - **A stats card:** stones in the house, shot rocks, takeouts and surges,
   tallied live and shown with the result.
 - **Shots you call and feel:** aim with a live trajectory preview, set the
@@ -42,11 +55,12 @@ preview), Q/E or the wheel sets spin — the stone curls sideways as it slows,
 so aim off and let it bend in. Hold mouse/Space to charge the weight (the
 meter eases through draw weight for precision) and release to deliver; hold
 again while the stone slides to sweep it farther and straighter, brush trail
-and all. P pauses, R restarts, M mutes. Difficulty (Club / Pro / Elite) is
-on the title screen. Sound is synthesised with WebAudio; there are no audio
+and all. P pauses, R restarts, M mutes. On the title screen pick the match
+style, rival strength (Club / Pro / Elite) and skins — or press T for mode,
+C/V to cycle skins. Sound is synthesised with WebAudio; there are no audio
 files.
 
 Layout: `game/` is the playable game (`game/src/` split by job: config,
-physics, ai, audio, camera, call, cup, render, shots, main), `screenshots/` holds real renders
+physics, ai, audio, camera, call, cup, skins, render, shots, main), `screenshots/` holds real renders
 of the game, `main.ts` copies both to `/output` and writes `dossier.json`
 via the vendored make.fun library in `vendor/`. MIT licensed; see LICENSE.

@@ -33,6 +33,15 @@ function baseState() {
     nextPhase: null,
     trailTimer: 0,
     mode: 'cup',
+    ends: 4,
+    turnTeam: TEAM.player,
+    iceSkin: 0,
+    stoneSkin: 0,
+    fxPopups: [],
+    shake: 0,
+    challengeScore: 0,
+    challengeBest: 0,
+    challengeShots: [],
     cupStage: 1,
     cupOutcome: null,
     stats: { ...createStats(), stones: 9, inHouse: 7, shotRocks: 3, takeouts: 2, surges: 1, bestEnd: 3 },
@@ -113,6 +122,10 @@ function coverScene(random) {
 
 function aimScene() {
   const state = baseState();
+  state.mode = 'versus';
+  state.iceSkin = 3; // Neon Arena
+  state.stoneSkin = 1; // Gold Trim
+  state.turnTeam = TEAM.rival;
   state.end = 2;
   state.score = [1, 1];
   state.endScores = [[1, 0]];
@@ -131,15 +144,16 @@ function aimScene() {
     { angle: state.aimAngle, weight: state.weight, spin: state.spin },
     true,
   ).path;
-  state.message = 'Charging the takeout — release to deliver';
+  state.message = 'Player 2 charging the takeout — release to deliver';
   state.surge = 64;
-  state.speech = 'A lucky line. I will take it back.';
-  state.speechTimer = 3;
+  state.fxPopups = [{ x: 1032, y: 196, text: 'TAKEOUT!', color: '#c084fc', life: 1.4, maxLife: 1.5 }];
   return state;
 }
 
 function scoreScene() {
   const state = baseState();
+  state.iceSkin = 1; // Cabin Amber
+  state.stoneSkin = 2; // Aurora Glass
   state.end = 2;
   state.score = [5, 1];
   state.endScores = [[1, 0], [4, 0]];
@@ -155,6 +169,21 @@ function scoreScene() {
   state.thrown = [MATCH.stonesPerEnd, MATCH.stonesPerEnd];
   state.phase = 'endBanner';
   state.banner = { title: 'You score 4!', sub: 'End 2 done · You 5 — 1 Rival' };
+  state.fxPopups = [{ x: 1032, y: 188, text: 'DOUBLE TAKEOUT ×2!', color: '#ffb020', life: 1.45, maxLife: 1.5 }];
+  const confettiColors = ['#ffb020', '#a855f7', '#34ffb0', '#7dd3fc', '#f2f7fc'];
+  for (let i = 0; i < 70; i++) {
+    state.particles.push({
+      x: 880 + ((i * 53) % 320),
+      y: 150 + ((i * 37) % 190),
+      vx: 0,
+      vy: 0,
+      life: 1.6,
+      maxLife: 1.8,
+      size: 2.4 + (i % 3),
+      color: confettiColors[i % confettiColors.length],
+      kind: 'confetti',
+    });
+  }
   state.message = 'End 2 done · You 5 — 1 Rival';
   return state;
 }

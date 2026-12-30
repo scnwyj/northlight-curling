@@ -106,7 +106,46 @@ export const BEST_KEY = 'northlight-curling.best';
 
 /** Public entry title: one-line mechanism hook plus depth signals. */
 export const GAME_TITLE =
-  'Northlight Curling — Aurora Cup: sweep to charge the aurora and steal the house · 3-skip championship · 4 ends';
+  'Northlight Curling — Aurora Cup championship, local 2-player versus, precision challenge · rink & stone skins · sweep to charge the aurora and steal the house';
+
+/**
+ * Match styles on the title screen. `ends` is the match length for the
+ * head-to-head modes; the precision challenge is six stones at the button
+ * for ring points instead of ends.
+ */
+export const MODES = [
+  { id: 'cup', name: '🏆 AURORA CUP', sub: '3 rival skips, rising strength', ends: 4 },
+  { id: 'quick', name: '⚡ QUICK MATCH', sub: '2 ends vs the rival skip', ends: 2 },
+  { id: 'exhibition', name: 'CLASSIC', sub: '4 ends, your choice of rival', ends: 4 },
+  { id: 'versus', name: '👥 2-PLAYER', sub: 'local hotseat, pass & play', ends: 4 },
+  { id: 'challenge', name: '🎯 PRECISION', sub: '6 stones, ring points', ends: 0 },
+];
+
+export function modeById(id) {
+  return MODES.find((m) => m.id === id) || MODES[0];
+}
+
+/** Precision challenge: stones thrown and the points each ring pays. */
+export const CHALLENGE = {
+  stones: 6,
+  // [max distance from button px, points, label], tightest first.
+  rings: [
+    [HOUSE.rings[3] + STONE.radius, 100, 'BUTTON!'],
+    [HOUSE.rings[2] + STONE.radius, 60, '4-FOOT'],
+    [HOUSE.rings[1] + STONE.radius, 35, '8-FOOT'],
+    [HOUSE.rings[0] + STONE.radius, 20, '12-FOOT'],
+  ],
+  guardPoints: 5, // stopped in the guard zone, short of the house
+};
+
+/** Points a challenge stone earns where it stopped. */
+export function challengePoints(distance, x) {
+  for (const [maxDist, points, label] of CHALLENGE.rings) {
+    if (distance <= maxDist) return { points, label };
+  }
+  if (x > SHEET.hogX && x < HOUSE.x) return { points: CHALLENGE.guardPoints, label: 'GUARD' };
+  return { points: 0, label: 'NO SCORE' };
+}
 
 /**
  * Aurora Surge, the signature mechanic: sweeping charges the aurora meter;

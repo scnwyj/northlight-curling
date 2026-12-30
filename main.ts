@@ -1,5 +1,5 @@
-// Northlight Curling — Aurora Cup: sweep to charge the aurora and steal the
-// house. A 3-skip championship, 4 ends a match, for the make.fun
+// Northlight Curling — Aurora Cup championship, local 2-player versus and
+// a precision challenge, with rink/stone skins, for the make.fun
 // best-curling-game bounty (Node 22, standard library only). The game is this
 // directory's game/ folder: plain static files a desktop browser loads offline
 // (game/index.html and its ES modules, no library, no network request, no

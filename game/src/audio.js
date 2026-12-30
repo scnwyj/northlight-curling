@@ -126,6 +126,21 @@ export function createAudio() {
       src.stop(t + 0.12);
       tone(190 + power * 90, t, 0.12, gainValue * 0.55, 'triangle');
     },
+    /** Heavy impact body under a hard clack: a low granite thump. */
+    thump(power) {
+      if (!ctx) return;
+      const t = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(120 + power * 40, t);
+      osc.frequency.exponentialRampToValueAtTime(48, t + 0.22);
+      gain.gain.setValueAtTime(0.12 + power * 0.3, t);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.26);
+      osc.connect(gain).connect(master);
+      osc.start(t);
+      osc.stop(t + 0.3);
+    },
     release() {
       if (!ctx) return;
       const t = ctx.currentTime;

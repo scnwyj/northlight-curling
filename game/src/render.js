@@ -6,25 +6,55 @@
 // canvas; each frame draws that, then the living parts: brush trails, aim
 // preview, glowing stones, the sweeping broom, particles, and the scoreboard,
 // called-shot and shot-rock chips and weight meter in screen space.
-import { DIFFICULTY, FIELD, FONT, HOUSE, MATCH, PALETTE, SHEET, SHOT, STONE, TEAM } from './config.js';
+import {
+  CHALLENGE,
+  DIFFICULTY,
+  FIELD,
+  FONT,
+  HOUSE,
+  MATCH,
+  MODES,
+  PALETTE,
+  SHEET,
+  SHOT,
+  STONE,
+  TEAM,
+} from './config.js';
 import { inHouse } from './physics.js';
 import { cameraForState, easeCamera } from './camera.js';
 import { calledShot, houseCount, shotRockCall } from './call.js';
 import { OPPONENTS, opponentForStage, statsLine } from './cup.js';
+import { ICE_SKINS, STONE_SKINS } from './skins.js';
 
-/** Clickable difficulty buttons on the title screen (logical coordinates). */
+/** Title-screen layout (logical coordinates): five mode cards, a context
+ *  row (cup ladder / difficulty / mode notes), then the skin pickers. */
+export const MODE_RECTS = MODES.map((_, i) => ({
+  x: 176 + i * 188,
+  y: 466,
+  w: 176,
+  h: 58,
+}));
+
 export const DIFFICULTY_RECTS = DIFFICULTY.map((_, i) => ({
   x: FIELD.width / 2 - 252 + i * 172,
-  y: 556,
+  y: 532,
   w: 156,
   h: 44,
 }));
 
-/** Clickable mode buttons on the title screen: Aurora Cup or Exhibition. */
-export const MODE_RECTS = [
-  { x: FIELD.width / 2 - 262, y: 492, w: 252, h: 48 },
-  { x: FIELD.width / 2 + 10, y: 492, w: 252, h: 48 },
-];
+export const ICE_SKIN_RECTS = ICE_SKINS.map((_, i) => ({
+  x: 196 + i * 118,
+  y: 600,
+  w: 110,
+  h: 40,
+}));
+
+export const STONE_SKIN_RECTS = STONE_SKINS.map((_, i) => ({
+  x: 712 + i * 118,
+  y: 600,
+  w: 110,
+  h: 40,
+}));
 
 const SPIN_LABELS = ['Strong in-turn', 'In-turn', 'Straight', 'Out-turn', 'Strong out-turn'];
 
@@ -49,7 +79,7 @@ function speckle(seed) {
   };
 }
 
-function paintRink() {
+function paintRink(skin) {
   const c = document.createElement('canvas');
   c.width = FIELD.width;
   c.height = FIELD.height;
@@ -57,14 +87,14 @@ function paintRink() {
 
   // Arena backdrop: deep northern night with aurora ribbons.
   const bg = ctx.createLinearGradient(0, 0, 0, FIELD.height);
-  bg.addColorStop(0, PALETTE.backdropTop);
-  bg.addColorStop(1, PALETTE.backdropBottom);
+  bg.addColorStop(0, skin.backdropTop);
+  bg.addColorStop(1, skin.backdropBottom);
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, FIELD.width, FIELD.height);
   const ribbons = [
-    ['rgba(52,255,170,0.42)', 10, 110],
-    ['rgba(56,189,248,0.34)', 55, 170],
-    ['rgba(192,132,252,0.28)', -15, 80],
+    [skin.ribbons[0], 10, 110],
+    [skin.ribbons[1], 55, 170],
+    [skin.ribbons[2], -15, 80],
   ];
   for (const [color, lift, thick] of ribbons) {
     ctx.fillStyle = color;
@@ -122,6 +152,26 @@ function paintRink() {
   ctx.arc(1150, 74, 34, 0, Math.PI * 2);
   ctx.fill();
 
+  // Spectators along the far shore: heads and shoulders in the lantern light.
+  const crowd = speckle(31337);
+  for (let i = 0; i < 64; i++) {
+    const x = 30 + i * 19.4 + crowd() * 8;
+    if (x > 1096 && x < 1216) continue; // cabin clearing
+    const y = 88 + crowd() * 5;
+    ctx.fillStyle = `rgba(6,18,32,${0.75 + crowd() * 0.25})`;
+    ctx.beginPath();
+    ctx.arc(x, y - 7, 4.6, 0, Math.PI * 2);
+    ctx.fill();
+    roundedRect(ctx, x - 6, y - 3, 12, 9, 4);
+    ctx.fill();
+    if (crowd() > 0.82) {
+      ctx.fillStyle = `rgba(${skin.lantern},0.9)`;
+      ctx.beginPath();
+      ctx.arc(x + 7, y - 12, 2.1, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
   // Boards around the sheet.
   const bx = SHEET.left - 18;
   const by = SHEET.top - 18;
@@ -131,8 +181,8 @@ function paintRink() {
   roundedRect(ctx, bx + 4, by + 8, bw, bh, 22);
   ctx.fill();
   const boardGrad = ctx.createLinearGradient(0, by, 0, by + bh);
-  boardGrad.addColorStop(0, PALETTE.boardEdge);
-  boardGrad.addColorStop(0.5, PALETTE.board);
+  boardGrad.addColorStop(0, skin.boardEdge);
+  boardGrad.addColorStop(0.5, skin.board);
   boardGrad.addColorStop(1, '#16283c');
   ctx.fillStyle = boardGrad;
   roundedRect(ctx, bx, by, bw, bh, 22);
@@ -151,9 +201,9 @@ function paintRink() {
     const x = SHEET.left + 24 + i * ((SHEET.right - SHEET.left - 48) / 16);
     for (const y of [by + 9, by + bh - 9]) {
       const glow = ctx.createRadialGradient(x, y, 1, x, y, 17);
-      glow.addColorStop(0, 'rgba(255,205,110,0.95)');
-      glow.addColorStop(0.35, 'rgba(255,176,66,0.55)');
-      glow.addColorStop(1, 'rgba(255,176,66,0)');
+      glow.addColorStop(0, `rgba(${skin.lantern},0.95)`);
+      glow.addColorStop(0.35, `rgba(${skin.lantern},0.55)`);
+      glow.addColorStop(1, `rgba(${skin.lantern},0)`);
       ctx.fillStyle = glow;
       ctx.beginPath();
       ctx.arc(x, y, 17, 0, Math.PI * 2);
@@ -167,9 +217,9 @@ function paintRink() {
 
   // The ice: deep northern night blue, darker at the far boards.
   const ice = ctx.createLinearGradient(0, SHEET.top, 0, SHEET.bottom);
-  ice.addColorStop(0, PALETTE.iceTop);
-  ice.addColorStop(0.55, PALETTE.iceMid);
-  ice.addColorStop(1, PALETTE.iceBottom);
+  ice.addColorStop(0, skin.iceTop);
+  ice.addColorStop(0.55, skin.iceMid);
+  ice.addColorStop(1, skin.iceBottom);
   ctx.save();
   roundedRect(ctx, SHEET.left, SHEET.top, SHEET.right - SHEET.left, SHEET.bottom - SHEET.top, 14);
   ctx.clip();
@@ -179,10 +229,10 @@ function paintRink() {
   // Aurora reflected in the ice: broad green, teal and violet ribbons
   // sweeping diagonally down the sheet, brightest toward the house.
   const reflections = [
-    ['rgba(52,255,170,0.20)', 150, 150],
-    ['rgba(56,189,248,0.17)', 430, 210],
-    ['rgba(192,132,252,0.14)', 760, 170],
-    ['rgba(52,255,170,0.12)', 1020, 190],
+    [skin.reflections[0], 150, 150],
+    [skin.reflections[1], 430, 210],
+    [skin.reflections[2], 760, 170],
+    [skin.reflections[3], 1020, 190],
   ];
   for (const [color, x, w] of reflections) {
     const grad = ctx.createLinearGradient(x, SHEET.top, x + w, SHEET.bottom);
@@ -203,8 +253,8 @@ function paintRink() {
     const x = 130 + i * 128;
     for (const y of [SHEET.top + 6, SHEET.bottom - 6]) {
       const pool = ctx.createRadialGradient(x, y, 2, x, y, 105);
-      pool.addColorStop(0, 'rgba(255,176,66,0.30)');
-      pool.addColorStop(1, 'rgba(255,176,66,0)');
+      pool.addColorStop(0, `rgba(${skin.lantern},0.30)`);
+      pool.addColorStop(1, `rgba(${skin.lantern},0)`);
       ctx.fillStyle = pool;
       ctx.fillRect(x - 105, y - 105, 210, 210);
     }
@@ -285,7 +335,7 @@ function paintRink() {
   ctx.fillStyle = halo;
   ctx.fillRect(HOUSE.x - HOUSE.rings[0] * 1.5, HOUSE.y - HOUSE.rings[0] * 1.5, HOUSE.rings[0] * 3, HOUSE.rings[0] * 3);
   // House rings, outside in, with a soft painted edge.
-  const ringColors = [PALETTE.ringOuter, PALETTE.ringMid, PALETTE.ringInner, PALETTE.button];
+  const ringColors = [skin.ringOuter, skin.ringMid, skin.ringInner, skin.ringMid];
   for (let i = 0; i < HOUSE.rings.length; i++) {
     const r = HOUSE.rings[i];
     const grad = ctx.createRadialGradient(HOUSE.x - r * 0.35, HOUSE.y - r * 0.35, r * 0.15, HOUSE.x, HOUSE.y, r);
@@ -300,7 +350,7 @@ function paintRink() {
     ctx.stroke();
   }
   // Button centre pin.
-  ctx.fillStyle = PALETTE.ringInner;
+  ctx.fillStyle = skin.ringInner;
   ctx.beginPath();
   ctx.arc(HOUSE.x, HOUSE.y, 4, 0, Math.PI * 2);
   ctx.fill();
@@ -368,7 +418,14 @@ function lighten(hex, amount) {
 export function createRenderer(canvas) {
   const ctx = canvas.getContext('2d');
   const view = { scale: 1, x: 0, y: 0 };
-  const rink = paintRink();
+  // One painted rink per ice skin, built lazily and cached.
+  const rinks = ICE_SKINS.map(() => null);
+  function rinkFor(index) {
+    const i = Math.min(ICE_SKINS.length - 1, Math.max(0, index || 0));
+    if (!rinks[i]) rinks[i] = paintRink(ICE_SKINS[i]);
+    return rinks[i];
+  }
+  let stoneSkinIndex = 0;
   // Live broadcast camera; null until the first frame snaps it to its target.
   let camera = null;
   let lastTime = null;
@@ -464,16 +521,44 @@ export function createRenderer(canvas) {
     ctx.beginPath();
     ctx.arc(s.x, s.y, r - 1.5, 0, Math.PI * 2);
     ctx.stroke();
+    // Cap style follows the chosen stone skin; team colour always reads.
+    const skinId = STONE_SKINS[stoneSkinIndex]?.id || 'classic';
     const cap = ctx.createRadialGradient(s.x - 4, s.y - 5, 2, s.x, s.y, r * 0.72);
-    cap.addColorStop(0, lighten(teamColor, 34));
-    cap.addColorStop(1, teamColor);
+    if (skinId === 'gold') {
+      cap.addColorStop(0, '#374151');
+      cap.addColorStop(1, '#111827');
+    } else if (skinId === 'aurora') {
+      cap.addColorStop(0, '#34ffb0');
+      cap.addColorStop(0.55, teamColor);
+      cap.addColorStop(1, '#7c3aed');
+    } else if (skinId === 'granite') {
+      cap.addColorStop(0, '#aeb9c6');
+      cap.addColorStop(1, '#6b7889');
+    } else {
+      cap.addColorStop(0, lighten(teamColor, 34));
+      cap.addColorStop(1, teamColor);
+    }
     ctx.fillStyle = cap;
     ctx.beginPath();
     ctx.arc(s.x, s.y, r * 0.72, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = teamDark;
-    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = skinId === 'gold' ? '#fbbf24' : teamDark;
+    ctx.lineWidth = skinId === 'gold' ? 3 : 1.5;
     ctx.stroke();
+    if (skinId === 'granite') {
+      // Raw granite keeps only a team-coloured centre pip.
+      ctx.fillStyle = teamColor;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    if (skinId === 'gold') {
+      ctx.strokeStyle = 'rgba(251,191,36,0.85)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, r - 3.5, 0, Math.PI * 2);
+      ctx.stroke();
+    }
     // Handle: a grip bar across the cap, turning with the stone's spin.
     ctx.save();
     ctx.translate(s.x, s.y);
@@ -482,8 +567,16 @@ export function createRenderer(canvas) {
     roundedRect(ctx, -r * 0.52, -3.4 + 2, r * 1.04, 7.5, 3.5);
     ctx.fill();
     const grip = ctx.createLinearGradient(0, -4, 0, 4);
-    grip.addColorStop(0, lighten(teamColor, 44));
-    grip.addColorStop(1, teamDark);
+    if (skinId === 'gold') {
+      grip.addColorStop(0, '#fde68a');
+      grip.addColorStop(1, '#b45309');
+    } else if (skinId === 'aurora') {
+      grip.addColorStop(0, '#a7f3d0');
+      grip.addColorStop(1, '#6d28d9');
+    } else {
+      grip.addColorStop(0, lighten(teamColor, 44));
+      grip.addColorStop(1, teamDark);
+    }
     ctx.fillStyle = grip;
     roundedRect(ctx, -r * 0.52, -3.8, r * 1.04, 7.6, 3.8);
     ctx.fill();
@@ -535,23 +628,37 @@ export function createRenderer(canvas) {
     ctx.save();
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
+    // Wake ribbon: every sliding stone leaves a fading ice track; swept
+    // stretches are frosted brighter, surge stretches glow aurora colours.
     for (let i = 1; i < stone.trail.length; i++) {
       const a = stone.trail[i - 1];
       const b = stone.trail[i];
       const fade = i / stone.trail.length;
-      ctx.strokeStyle = `rgba(240,250,255,${0.10 + fade * 0.38})`;
-      ctx.lineWidth = 6 + fade * 15;
+      if (b.surge) {
+        const hue = ['52,255,170', '56,189,248', '192,132,252'][i % 3];
+        ctx.strokeStyle = `rgba(${hue},${0.16 + fade * 0.5})`;
+        ctx.lineWidth = 10 + fade * 20;
+      } else if (b.swept) {
+        ctx.strokeStyle = `rgba(240,250,255,${0.10 + fade * 0.40})`;
+        ctx.lineWidth = 6 + fade * 15;
+      } else {
+        ctx.strokeStyle = `rgba(215,238,255,${0.05 + fade * 0.20})`;
+        ctx.lineWidth = 4 + fade * 10;
+      }
       ctx.beginPath();
       ctx.moveTo(a.x, a.y);
       ctx.lineTo(b.x, b.y);
       ctx.stroke();
     }
-    // Bristle streaks inside the frosted path.
+    // Bristle streaks inside the frosted (swept) stretches.
     for (let i = 1; i < stone.trail.length; i++) {
       const a = stone.trail[i - 1];
       const b = stone.trail[i];
+      if (!b.swept && !b.surge) continue;
       const fade = i / stone.trail.length;
-      ctx.strokeStyle = `rgba(160,225,255,${fade * 0.75})`;
+      ctx.strokeStyle = b.surge
+        ? `rgba(52,255,170,${fade * 0.85})`
+        : `rgba(160,225,255,${fade * 0.75})`;
       ctx.lineWidth = 2;
       for (const off of [-6, 0, 6]) {
         ctx.beginPath();
@@ -652,19 +759,50 @@ export function createRenderer(canvas) {
   function drawHud(state) {
     panel(36, 14, FIELD.width - 72, 62, 16);
     text('NORTHLIGHT CURLING', 60, 45, 21, PALETTE.text, 'left', 800);
+    const versus = state.mode === 'versus';
+    const challenge = state.mode === 'challenge';
+    const nameOf = (team) =>
+      versus
+        ? team === TEAM.player
+          ? 'PLAYER 1'
+          : 'PLAYER 2'
+        : team === TEAM.player
+          ? 'YOU'
+          : opponentForStage(state.cupStage || 0).name.toUpperCase();
+    if (challenge) {
+      text(`🎯 PRECISION · STONE ${Math.min(CHALLENGE.stones, state.thrown[TEAM.player] + 1)} / ${CHALLENGE.stones}`, 330, 33, 15, PALETTE.muted, 'left', 700);
+      for (let i = 0; i < CHALLENGE.stones; i++) {
+        ctx.beginPath();
+        ctx.arc(336 + i * 20, 56, 5.5, 0, Math.PI * 2);
+        ctx.fillStyle =
+          i < state.thrown[TEAM.player]
+            ? PALETTE.accent
+            : i === state.thrown[TEAM.player]
+              ? PALETTE.warn
+              : 'rgba(255,255,255,0.18)';
+        ctx.fill();
+      }
+      text('POINTS', 560, 32, 15, PALETTE.player, 'center', 800);
+      text(String(state.challengeScore || 0), 560, 58, 27, PALETTE.text, 'center', 800);
+      text('BEST', 720, 32, 15, PALETTE.muted, 'center', 800);
+      text(String(state.challengeBest || 0), 720, 58, 27, PALETTE.text, 'center', 800);
+      text('BUTTON 100 · 4FT 60 · 8FT 35 · 12FT 20', 1216, 45, 14.5, PALETTE.accent, 'right', 800);
+      return;
+    }
     // End pips.
-    text(`END ${state.end} / ${MATCH.ends}`, 330, 33, 15, PALETTE.muted, 'left', 700);
-    for (let i = 0; i < MATCH.ends; i++) {
+    const ends = state.ends || MATCH.ends;
+    text(`END ${state.end} / ${ends}`, 330, 33, 15, PALETTE.muted, 'left', 700);
+    for (let i = 0; i < ends; i++) {
       ctx.beginPath();
       ctx.arc(336 + i * 20, 56, 5.5, 0, Math.PI * 2);
       ctx.fillStyle = i < state.end - 1 ? PALETTE.accent : i === state.end - 1 ? PALETTE.warn : 'rgba(255,255,255,0.18)';
       ctx.fill();
     }
     // Score, centre.
-    text('YOU', 520, 32, 15, PALETTE.player, 'center', 800);
+    text(nameOf(TEAM.player), 520, 32, 15, PALETTE.player, 'center', 800);
     text(String(state.score[TEAM.player]), 520, 58, 27, PALETTE.text, 'center', 800);
     text('—', FIELD.width / 2, 50, 24, PALETTE.muted, 'center', 700);
-    text(opponentForStage(state.cupStage || 0).name.toUpperCase(), 760, 32, 14, PALETTE.rival, 'center', 800);
+    text(nameOf(TEAM.rival), 760, 32, 14, PALETTE.rival, 'center', 800);
     text(String(state.score[TEAM.rival]), 760, 58, 27, PALETTE.text, 'center', 800);
     // Hammer badge: last-stone advantage, drawn as a small hammer glyph.
     const hammerX = state.hammer === TEAM.player ? 578 : 702;
@@ -684,12 +822,16 @@ export function createRenderer(canvas) {
       miniStone(880 + i * 24, 34, TEAM.player, i >= state.thrown[TEAM.player]);
       miniStone(880 + i * 24, 58, TEAM.rival, i >= state.thrown[TEAM.rival]);
     }
-    text('YOU', 862, 34, 11, PALETTE.muted, 'right', 700);
-    text('RIVAL', 862, 58, 11, PALETTE.muted, 'right', 700);
+    text(versus ? 'P1' : 'YOU', 862, 34, 11, PALETTE.muted, 'right', 700);
+    text(versus ? 'P2' : 'RIVAL', 862, 58, 11, PALETTE.muted, 'right', 700);
     if (state.mode === 'cup') text(`AURORA CUP · MATCH ${(state.cupStage || 0) + 1} OF 3`, 60, 63, 11, PALETTE.accent, 'left', 800);
+    else if (versus) text('👥 LOCAL 2-PLAYER · PASS & PLAY', 60, 63, 11, PALETTE.accent, 'left', 800);
+    else if (state.mode === 'quick') text('⚡ QUICK MATCH · 2 ENDS', 60, 63, 11, PALETTE.accent, 'left', 800);
     const turnText =
       state.phase === 'aim' || state.phase === 'charge'
-        ? 'Your stone'
+        ? versus
+          ? `${nameOf(state.turnTeam || 0)} to throw`
+          : 'Your stone'
         : state.phase === 'slide'
           ? 'Sweep!'
           : state.phase === 'aiAim' || state.phase === 'aiSlide'
@@ -697,7 +839,9 @@ export function createRenderer(canvas) {
             : '';
     if (turnText) {
       const turnColor =
-        state.phase === 'aiAim' || state.phase === 'aiSlide' ? PALETTE.rival : PALETTE.player;
+        state.phase === 'aiAim' || state.phase === 'aiSlide' || (versus && state.turnTeam === TEAM.rival)
+          ? PALETTE.rival
+          : PALETTE.player;
       text(turnText, 1216, 45, 19, turnColor, 'right', 800);
     }
   }
@@ -707,7 +851,14 @@ export function createRenderer(canvas) {
   function drawCallChips(state) {
     if (state.screen !== 'play' && state.screen !== 'paused') return;
     if (state.phase === 'aim' || state.phase === 'charge' || state.phase === 'aiAim') {
-      const label = state.phase === 'aiAim' ? 'RIVAL CALL' : 'CALLED SHOT';
+      const label =
+        state.phase === 'aiAim'
+          ? 'RIVAL CALL'
+          : state.mode === 'versus'
+            ? `${state.turnTeam === TEAM.rival ? 'PLAYER 2' : 'PLAYER 1'} CALL`
+            : state.mode === 'challenge'
+              ? 'TARGET'
+              : 'CALLED SHOT';
       panel(48, 90, 472, 38, 12);
       text(label, 66, 109, 13, PALETTE.muted, 'left', 800);
       text(calledShot(state), 172, 109, 16, PALETTE.warn, 'left', 800);
@@ -724,7 +875,9 @@ export function createRenderer(canvas) {
       ctx.lineWidth = 1.5;
       ctx.stroke();
       text('SHOT ROCK', 852, 109, 13, PALETTE.muted, 'left', 800);
-      text(`${call.team === TEAM.player ? 'YOU' : 'RIVAL'} · ${call.cm} cm`, 952, 109, 16.5, PALETTE.text, 'left', 800);
+      text(
+        `${state.mode === 'versus' ? (call.team === TEAM.player ? 'PLAYER 1' : 'PLAYER 2') : call.team === TEAM.player ? 'YOU' : 'RIVAL'} · ${call.cm} cm`,
+        952, 109, 16.5, PALETTE.text, 'left', 800);
       text(`house ${count[TEAM.player]}–${count[TEAM.rival]}`, 1214, 109, 13.5, PALETTE.accent, 'right', 700);
     }
   }
@@ -817,6 +970,7 @@ export function createRenderer(canvas) {
   // The rival skip speaks: name plate and a line of dialogue.
   function drawSpeech(state) {
     if (!state.speech || !(state.speechTimer > 0)) return;
+    if (state.mode === 'versus' || state.mode === 'challenge') return;
     if (state.screen !== 'play' && state.screen !== 'paused') return;
     const opp = opponentForStage(state.cupStage || 0);
     panel(748, 134, 484, 58, 14);
@@ -861,22 +1015,23 @@ export function createRenderer(canvas) {
 
   function scoreTable(state, cx, top) {
     const colW = 54;
-    const x0 = cx - ((MATCH.ends + 2) * colW) / 2;
+    const ends = state.ends || MATCH.ends;
+    const x0 = cx - ((ends + 2) * colW) / 2;
     text('', x0, top, 15, PALETTE.muted, 'center');
-    for (let i = 0; i < MATCH.ends; i++) text(String(i + 1), x0 + (i + 1) * colW, top, 15, PALETTE.muted, 'center', 700);
-    text('TOTAL', x0 + (MATCH.ends + 1) * colW, top, 15, PALETTE.muted, 'center', 700);
+    for (let i = 0; i < ends; i++) text(String(i + 1), x0 + (i + 1) * colW, top, 15, PALETTE.muted, 'center', 700);
+    text('TOTAL', x0 + (ends + 1) * colW, top, 15, PALETTE.muted, 'center', 700);
     const rows = [
-      ['YOU', TEAM.player, PALETTE.player],
-      ['RIVAL', TEAM.rival, PALETTE.rival],
+      [state.mode === 'versus' ? 'P1' : 'YOU', TEAM.player, PALETTE.player],
+      [state.mode === 'versus' ? 'P2' : 'RIVAL', TEAM.rival, PALETTE.rival],
     ];
     rows.forEach(([label, team, color], row) => {
       const y = top + 34 + row * 34;
       text(label, x0, y, 16, color, 'center', 800);
-      for (let i = 0; i < MATCH.ends; i++) {
+      for (let i = 0; i < ends; i++) {
         const entry = state.endScores[i];
         text(entry ? String(entry[team]) : '·', x0 + (i + 1) * colW, y, 19, PALETTE.text, 'center', 700);
       }
-      text(String(state.score[team]), x0 + (MATCH.ends + 1) * colW, y, 21, PALETTE.text, 'center', 800);
+      text(String(state.score[team]), x0 + (ends + 1) * colW, y, 21, PALETTE.text, 'center', 800);
     });
   }
 
@@ -902,10 +1057,12 @@ export function createRenderer(canvas) {
     text('NORTHLIGHT CURLING', FIELD.width / 2, 92, 64, PALETTE.text, 'center', 800);
     text('AURORA CUP — sweep to charge the aurora, steal the house', FIELD.width / 2, 142, 25, '#34ffb0', 'center', 800);
     text('Real rules: guards, hammer, free-guard zone · spin, weight & sweeping in your hands', FIELD.width / 2, 176, 17.5, PALETTE.muted, 'center', 600);
-    drawSweeper(872, 470, 1.15, 'rgba(4,16,30,0.88)');
-    panel(210, 462, 860, 240, 24);
+    drawSweeper(872, 452, 1.05, 'rgba(4,16,30,0.88)');
+    drawSweeper(330, 438, 0.8, 'rgba(4,16,30,0.75)');
+    panel(150, 448, 980, 258, 24);
+    text('CHOOSE YOUR MATCH', 176, 458, 12, PALETTE.muted, 'left', 800);
     MODE_RECTS.forEach((rect, i) => {
-      const selected = (state.mode || 'cup') === (i === 0 ? 'cup' : 'exhibition');
+      const selected = (state.mode || 'cup') === MODES[i].id;
       ctx.fillStyle = selected ? '#34ffb0' : 'rgba(255,255,255,0.08)';
       roundedRect(ctx, rect.x, rect.y, rect.w, rect.h, 12);
       ctx.fill();
@@ -913,27 +1070,28 @@ export function createRenderer(canvas) {
       ctx.lineWidth = selected ? 2.5 : 1.2;
       roundedRect(ctx, rect.x, rect.y, rect.w, rect.h, 12);
       ctx.stroke();
-      text(i === 0 ? '🏆 AURORA CUP' : 'EXHIBITION', rect.x + rect.w / 2, rect.y + 17, 19,
+      text(MODES[i].name, rect.x + rect.w / 2, rect.y + 20, 16.5,
         selected ? '#06281a' : PALETTE.text, 'center', 800);
-      text(i === 0 ? '3 rival skips, rising strength' : 'one match, your choice of rival',
-        rect.x + rect.w / 2, rect.y + 37, 12.5, selected ? '#0b4a30' : PALETTE.muted, 'center', 600);
+      text(MODES[i].sub, rect.x + rect.w / 2, rect.y + 42, 11.5,
+        selected ? '#0b4a30' : PALETTE.muted, 'center', 600);
     });
+    // Context row: cup ladder, rival strength, or the mode's own note.
     if ((state.mode || 'cup') === 'cup') {
       OPPONENTS.forEach((opp, i) => {
         const x = 252 + i * 268;
         const current = (state.cupStage || 0) === i;
         ctx.fillStyle = current ? 'rgba(168,85,247,0.30)' : 'rgba(255,255,255,0.06)';
-        roundedRect(ctx, x, 552, 248, 62, 12);
+        roundedRect(ctx, x, 532, 248, 54, 12);
         ctx.fill();
         ctx.strokeStyle = current ? PALETTE.rival : 'rgba(255,255,255,0.2)';
         ctx.lineWidth = current ? 2.5 : 1;
-        roundedRect(ctx, x, 552, 248, 62, 12);
+        roundedRect(ctx, x, 532, 248, 54, 12);
         ctx.stroke();
-        text(`${i + 1}. ${opp.name}`, x + 124, 574, 17, PALETTE.text, 'center', 800);
-        text(`${opp.epithet} · ${DIFFICULTY[opp.difficulty].name}`, x + 124, 597, 13, PALETTE.muted, 'center', 600);
+        text(`${i + 1}. ${opp.name}`, x + 124, 551, 16, PALETTE.text, 'center', 800);
+        text(`${opp.epithet} · ${DIFFICULTY[opp.difficulty].name}`, x + 124, 572, 12.5, PALETTE.muted, 'center', 600);
       });
-    } else {
-      text('RIVAL STRENGTH', FIELD.width / 2, 546, 12.5, PALETTE.muted, 'center', 800);
+    } else if (state.mode === 'exhibition' || state.mode === 'quick') {
+      text('RIVAL STRENGTH', 252, 554, 12.5, PALETTE.muted, 'left', 800);
       DIFFICULTY_RECTS.forEach((rect, i) => {
         const selected = state.difficulty === i;
         ctx.fillStyle = selected ? PALETTE.accent : 'rgba(255,255,255,0.08)';
@@ -942,12 +1100,62 @@ export function createRenderer(canvas) {
         text(DIFFICULTY[i].name, rect.x + rect.w / 2, rect.y + rect.h / 2, 19,
           selected ? '#0b2239' : PALETTE.text, 'center', 800);
       });
+    } else if (state.mode === 'versus') {
+      text('👥 Two humans, one sheet: Player 1 amber vs Player 2 violet, alternating stones, hammer rules apply.',
+        FIELD.width / 2, 548, 16, PALETTE.text, 'center', 700);
+      text('Pass the mouse after every stone — sweeping and Aurora Surge work for both sides.',
+        FIELD.width / 2, 574, 14, PALETTE.muted, 'center', 600);
+    } else {
+      text('🎯 Six stones at the button: BUTTON 100 · 4-foot 60 · 8-foot 35 · 12-foot 20 · guard 5.',
+        FIELD.width / 2, 548, 16, PALETTE.text, 'center', 700);
+      text(`Stones stay in play — nudge your own closer, or knock a blocker aside. Best: ${state.challengeBest || 0}`,
+        FIELD.width / 2, 574, 14, PALETTE.muted, 'center', 600);
     }
-    text('Mouse aim · Q/E spin · hold to charge, release to deliver · hold while sliding to sweep & surge',
-      FIELD.width / 2, 640, 15, PALETTE.text, 'center', 600);
+    // Skin pickers: rink on the left, stones on the right, swatches included.
+    text('RINK SKIN', 196, 592, 11.5, PALETTE.muted, 'left', 800);
+    ICE_SKIN_RECTS.forEach((rect, i) => {
+      const selected = (state.iceSkin || 0) === i;
+      ctx.fillStyle = selected ? 'rgba(125,211,252,0.28)' : 'rgba(255,255,255,0.06)';
+      roundedRect(ctx, rect.x, rect.y, rect.w, rect.h, 10);
+      ctx.fill();
+      ctx.strokeStyle = selected ? PALETTE.accent : 'rgba(255,255,255,0.2)';
+      ctx.lineWidth = selected ? 2.5 : 1;
+      roundedRect(ctx, rect.x, rect.y, rect.w, rect.h, 10);
+      ctx.stroke();
+      ICE_SKINS[i].swatch.forEach((color, j) => {
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.arc(rect.x + 16 + j * 13, rect.y + 13, 5.5, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      text(ICE_SKINS[i].name, rect.x + rect.w / 2, rect.y + 30, 11, PALETTE.text, 'center', 700);
+    });
+    text('STONE SKIN', 712, 592, 11.5, PALETTE.muted, 'left', 800);
+    STONE_SKIN_RECTS.forEach((rect, i) => {
+      const selected = (state.stoneSkin || 0) === i;
+      ctx.fillStyle = selected ? 'rgba(251,191,36,0.24)' : 'rgba(255,255,255,0.06)';
+      roundedRect(ctx, rect.x, rect.y, rect.w, rect.h, 10);
+      ctx.fill();
+      ctx.strokeStyle = selected ? PALETTE.warn : 'rgba(255,255,255,0.2)';
+      ctx.lineWidth = selected ? 2.5 : 1;
+      roundedRect(ctx, rect.x, rect.y, rect.w, rect.h, 10);
+      ctx.stroke();
+      STONE_SKINS[i].swatch.forEach((color, j) => {
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.arc(rect.x + 22 + j * 16, rect.y + 13, 6.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      });
+      text(STONE_SKINS[i].name, rect.x + rect.w / 2, rect.y + 30, 11, PALETTE.text, 'center', 700);
+    });
+    text('Mouse aim · Q/E spin · hold to charge · hold while sliding to sweep & surge · T mode · C/V skins',
+      FIELD.width / 2, 660, 13.5, PALETTE.muted, 'center', 600);
     const pulse = 0.75 + 0.25 * Math.sin(time * 3.2);
     ctx.globalAlpha = pulse;
-    text('Click or press Enter to play', FIELD.width / 2, 674, 22, PALETTE.warn, 'center', 800);
+    text('Click or press Enter to play', FIELD.width / 2, 688, 21, PALETTE.warn, 'center', 800);
     ctx.globalAlpha = 1;
   }
 
@@ -956,11 +1164,48 @@ export function createRenderer(canvas) {
     ctx.fillRect(0, 0, FIELD.width, FIELD.height);
     // Left of frame: the final house stays in view beside the result.
     panel(150, 150, 600, 420, 24);
+    if (state.mode === 'challenge') {
+      const score = state.challengeScore || 0;
+      const grade =
+        score >= 420 ? 'Aurora marksman!' : score >= 300 ? 'Sharp shooting' : score >= 180 ? 'Finding the line' : 'The ice wins this round';
+      text('🎯 Precision complete', 450, 216, 40, PALETTE.text, 'center', 800);
+      text(`${score} points · ${grade}`, 450, 264, 24, '#34ffb0', 'center', 800);
+      text(`Best: ${state.challengeBest || 0}`, 450, 302, 18, PALETTE.accent, 'center', 700);
+      (state.challengeShots || []).forEach((points, i) => {
+        const x = 300 + i * 60;
+        ctx.beginPath();
+        ctx.arc(x, 356, 22, 0, Math.PI * 2);
+        ctx.fillStyle = points >= 60 ? 'rgba(52,255,176,0.3)' : points > 0 ? 'rgba(125,211,252,0.25)' : 'rgba(255,255,255,0.08)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+        text(String(points), x, 356, 16, PALETTE.text, 'center', 800);
+        text(`#${i + 1}`, x, 392, 12, PALETTE.muted, 'center', 600);
+      });
+      if (state.stats) text(statsLine(state.stats), 450, 448, 15.5, PALETTE.accent, 'center', 700);
+      text('Press Enter or click to continue', 450, 516, 21, PALETTE.warn, 'center', 800);
+      return;
+    }
     const won = state.score[TEAM.player] > state.score[TEAM.rival];
     const tied = state.score[TEAM.player] === state.score[TEAM.rival];
-    text(tied ? 'Honours even' : won ? 'You take the match!' : 'The rival takes it', 450, 216, 42, PALETTE.text, 'center', 800);
+    const headline =
+      state.mode === 'versus'
+        ? tied
+          ? 'Honours even'
+          : won
+            ? '👥 Player 1 takes it!'
+            : '👥 Player 2 takes it!'
+        : tied
+          ? 'Honours even'
+          : won
+            ? 'You take the match!'
+            : 'The rival takes it';
+    text(headline, 450, 216, 42, PALETTE.text, 'center', 800);
     text(
-      `${state.score[TEAM.player]} — ${state.score[TEAM.rival]}  ·  vs ${opponentForStage(state.cupStage || 0).name} (${DIFFICULTY[state.difficulty].name})`,
+      state.mode === 'versus'
+        ? `Player 1 ${state.score[TEAM.player]} — ${state.score[TEAM.rival]} Player 2 · local hotseat`
+        : `${state.score[TEAM.player]} — ${state.score[TEAM.rival]}  ·  vs ${opponentForStage(state.cupStage || 0).name} (${DIFFICULTY[state.difficulty].name})`,
       450,
       262,
       21,
@@ -977,7 +1222,9 @@ export function createRenderer(canvas) {
           : state.cupOutcome === 'advance'
             ? `Next: ${opponentForStage((state.cupStage || 0) + 1).name}, ${opponentForStage((state.cupStage || 0) + 1).epithet}`
             : 'The cup run ends here — the ladder resets'
-        : '';
+        : state.mode === 'versus'
+          ? 'Rematch? Swap the hammer and go again'
+          : '';
     if (outcome) text(outcome, 450, 478, 18, '#34ffb0', 'center', 800);
     text(
       state.cupOutcome === 'advance' ? 'Press Enter for the next match' : 'Press Enter or click to continue',
@@ -1003,7 +1250,15 @@ export function createRenderer(canvas) {
     ctx.translate(FIELD.width / 2, SHEET.centerY);
     ctx.scale(camera.zoom, camera.zoom);
     ctx.translate(-camera.cx, -camera.cy);
-    ctx.drawImage(rink, 0, 0);
+    // Impact shake: a few px of jitter that decays with state.shake.
+    if (state.shake > 0.2) {
+      ctx.translate(
+        Math.sin(time * 91) * state.shake,
+        Math.cos(time * 113) * state.shake * 0.7,
+      );
+    }
+    stoneSkinIndex = state.stoneSkin || 0;
+    ctx.drawImage(rinkFor(state.iceSkin), 0, 0);
 
     // Brush trails under the stones.
     for (const s of state.stones) if (s.active) drawBrushTrail(s);
@@ -1011,7 +1266,7 @@ export function createRenderer(canvas) {
 
     // The stone about to be delivered waits at the hack.
     if (state.phase === 'aim' || state.phase === 'charge' || state.phase === 'aiAim') {
-      const team = state.phase === 'aiAim' ? TEAM.rival : TEAM.player;
+      const team = state.phase === 'aiAim' ? TEAM.rival : (state.turnTeam ?? TEAM.player);
       drawStone(
         { id: 999, team, x: SHEET.deliveryX, y: SHEET.centerY, angle: state.spin * 0.7 },
         time,
@@ -1029,13 +1284,45 @@ export function createRenderer(canvas) {
 
     if (state.sweeping && state.sweepStone) drawBroom(state.sweepStone, time);
 
-    // Ice spray particles.
+    // Particles: ice spray, impact shockwave rings, celebration confetti.
     for (const p of state.particles) {
-      ctx.globalAlpha = Math.max(0, p.life / p.maxLife) * 0.85;
-      ctx.fillStyle = p.color;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
-      ctx.fill();
+      const fade = Math.max(0, p.life / p.maxLife);
+      if (p.kind === 'ring') {
+        ctx.globalAlpha = fade * 0.75;
+        ctx.strokeStyle = p.color;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (p.kind === 'confetti') {
+        ctx.globalAlpha = Math.min(1, fade * 1.4);
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate((p.x + p.y) * 0.05);
+        ctx.fillStyle = p.color;
+        ctx.fillRect(-p.size, -p.size * 0.45, p.size * 2, p.size * 0.9);
+        ctx.restore();
+      } else {
+        ctx.globalAlpha = fade * 0.85;
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.globalAlpha = 1;
+    // Floating call-outs (TAKEOUT!, AURORA SURGE!, +100 BUTTON!).
+    for (const popup of state.fxPopups || []) {
+      const fade = Math.max(0, popup.life / popup.maxLife);
+      ctx.globalAlpha = Math.min(1, fade * 1.8);
+      ctx.font = `800 30px ${FONT}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = 'rgba(4,14,26,0.85)';
+      ctx.strokeText(popup.text, popup.x, popup.y);
+      ctx.fillStyle = popup.color;
+      ctx.fillText(popup.text, popup.x, popup.y);
     }
     ctx.globalAlpha = 1;
     drawShotRockTag(shot);
