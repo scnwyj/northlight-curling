@@ -106,7 +106,7 @@ export const BEST_KEY = 'northlight-curling.best';
 
 /** Public entry title: one-line mechanism hook plus depth signals. */
 export const GAME_TITLE =
-  'Northlight Curling — Aurora Cup championship, local 2-player versus, precision challenge · rink & stone skins · sweep to charge the aurora and steal the house';
+  'Northlight Curling — 12 hammer puzzles with hint lines, Aurora Cup, local 2-player, precision · ghost replay, live telemetry, living ice · sweep to charge the aurora';
 
 /**
  * Match styles on the title screen. `ends` is the match length for the
@@ -119,7 +119,25 @@ export const MODES = [
   { id: 'exhibition', name: 'CLASSIC', sub: '4 ends, your choice of rival', ends: 4 },
   { id: 'versus', name: '👥 2-PLAYER', sub: 'local hotseat, pass & play', ends: 4 },
   { id: 'challenge', name: '🎯 PRECISION', sub: '6 stones, ring points', ends: 0 },
+  { id: 'puzzles', name: '🧩 PUZZLES', sub: '12 hammer puzzles, ★★★', ends: 0 },
 ];
+
+/**
+ * Living ice: the sheet changes character end to end, and the physics,
+ * aim preview and rival planner all read the same friction scale, so a
+ * fast end really does run long and a frosty end really does bite.
+ * `scale` multiplies ice friction; the HUD names the condition each end.
+ */
+export const ICE_CONDITIONS = [
+  { name: 'GLASS ICE', scale: 0.93, note: 'fast sheet — stones run long, ease the weight' },
+  { name: 'FROSTY SHEET', scale: 1.08, note: 'grippy frost — stones bite and curl late' },
+  { name: 'AURORA MELT', scale: 0.97, note: 'melt sheen — a touch quicker than true' },
+  { name: 'CHAMPIONSHIP ICE', scale: 1.0, note: 'true ice — the sheet the final deserves' },
+];
+
+export function iceForEnd(end) {
+  return ICE_CONDITIONS[(Math.max(1, end) - 1) % ICE_CONDITIONS.length];
+}
 
 export function modeById(id) {
   return MODES.find((m) => m.id === id) || MODES[0];
