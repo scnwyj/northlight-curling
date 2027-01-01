@@ -1,4 +1,4 @@
-# Northlight Curling — Aurora Cup championship, local 2-player versus, precision challenge · rink & stone skins · sweep to charge the aurora and steal the house
+# Northlight Curling — 12 hammer puzzles with hint lines, Aurora Cup, local 2-player, precision · ghost replay, live telemetry, living ice · sweep to charge the aurora
 
 [![make.fun](https://make.fun/badge/best-curling-game-20261228-2125.svg)](https://make.fun/bounty/best-curling-game-20261228-2125)
 [![rank](https://make.fun/badge/best-curling-game-20261228-2125/scnwyj/northlight-curling/rank.svg)](https://make.fun/bounty/best-curling-game-20261228-2125)
@@ -20,11 +20,16 @@ files — no build step, no libraries, no network requests.
   you climb. Exhibition mode plays a single match at your chosen strength.
 - **A rival skip that thinks:** it plans guards, draws, freezes and takeouts
   by simulating shots with the game's own physics, at three strengths.
-- **Five match styles:** the Aurora Cup ladder, a 2-end Quick Match, the
+- **Six match styles:** the Aurora Cup ladder, a 2-end Quick Match, the
   Classic 4-end exhibition, **local 2-player versus** (hotseat pass-and-play,
-  amber vs violet, hammer rules for both humans), and a **Precision
+  amber vs violet, hammer rules for both humans), a **Precision
   Challenge** — six stones at the button for ring points (100/60/35/20),
-  stones staying live so you can nudge your own closer.
+  stones staying live so you can nudge your own closer — and **12 Hammer
+  Puzzles**: preset ends, one stone in hand, a named objective (takeout and
+  stay, draw behind the guard, lay the freeze, blank the end, steal two…)
+  judged with a three-star verdict that persists between visits. Press H
+  for a hint line — a solving shot found by searching the game's own
+  physics, so it truly works if you match its weight and spin.
 - **Rink & stone skins:** four sheets (Aurora Night, Cabin Amber, Glacier
   Day, Neon Arena) and four stone sets (Classic Caps, Gold Trim, Aurora
   Glass, Raw Granite), picked on the title screen and remembered between
@@ -38,9 +43,18 @@ files — no build step, no libraries, no network requests.
 - **Shots you call and feel:** aim with a live trajectory preview, set the
   spin so the stone curls in late, charge the weight through draw and
   takeout zones, then sweep to bend the line farther and straighter.
+- **Living ice:** the sheet changes character every end — Glass Ice runs
+  long, a Frosty Sheet bites and curls late, Aurora Melt is a touch quick,
+  Championship Ice is true. Physics, aim preview and the rival planner all
+  read the same ice, so what the preview shows is what the sheet does.
+- **Ghost replay & live telemetry:** your last stone's line stays on the
+  sheet as a dashed ghost re-running itself while you aim the next one
+  (G toggles), and a broadcast telemetry chip tracks the sliding stone's
+  speed, distance to the button and spin in real time.
 - **Broadcast presentation:** deep-blue night ice with aurora reflections
   and lantern-lit boards, a camera that pushes in on the house as stones
-  slide and score, called-shot and shot-rock graphics, and skip commentary.
+  slide and score, called-shot and shot-rock graphics, skip commentary,
+  and a how-to-play overlay on H.
 - **Synthesised sound:** stone rumble, sweeping brush, granite clacks and
   scoring chimes from WebAudio — no audio files.
 
@@ -51,16 +65,17 @@ Play locally:
     node serve.ts        # then open http://localhost:8080
 
 Controls: mouse aims (arrow keys for fine aim, with a live trajectory
-preview), Q/E or the wheel sets spin — the stone curls sideways as it slows,
+preview and your last stone's ghost line), Q/E or the wheel sets spin — the stone curls sideways as it slows,
 so aim off and let it bend in. Hold mouse/Space to charge the weight (the
 meter eases through draw weight for precision) and release to deliver; hold
 again while the stone slides to sweep it farther and straighter, brush trail
-and all. P pauses, R restarts, M mutes. On the title screen pick the match
+and all. P pauses, R restarts, M mutes, G toggles the ghost, H opens help
+(in puzzles, H shows the hint line). On the title screen pick the match
 style, rival strength (Club / Pro / Elite) and skins — or press T for mode,
 C/V to cycle skins. Sound is synthesised with WebAudio; there are no audio
 files.
 
 Layout: `game/` is the playable game (`game/src/` split by job: config,
-physics, ai, audio, camera, call, cup, skins, render, shots, main), `screenshots/` holds real renders
+physics, ai, audio, camera, call, cup, puzzles, skins, render, shots, main), `screenshots/` holds real renders
 of the game, `main.ts` copies both to `/output` and writes `dossier.json`
 via the vendored make.fun library in `vendor/`. MIT licensed; see LICENSE.
