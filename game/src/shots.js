@@ -6,6 +6,7 @@ import { MATCH, SHEET, TEAM } from './config.js';
 import { createRandom } from './random.js';
 import { createStone, simulateShot, stepStones, weightToSpeed } from './physics.js';
 import { createStats } from './cup.js';
+import { PUZZLES, puzzleStones } from './puzzles.js';
 
 function baseState() {
   return {
@@ -50,6 +51,16 @@ function baseState() {
     speech: '',
     speechTimer: 0,
     shotSnapshot: null,
+    puzzleIndex: 0,
+    puzzleStars: [3, 3, 0, 2],
+    puzzleResult: null,
+    puzzleHint: false,
+    hintPath: null,
+    ghost: null,
+    ghostOn: true,
+    ghostRecording: null,
+    iceCondition: { name: 'AURORA MELT', scale: 0.97, note: 'melt sheen' },
+    help: false,
   };
 }
 
@@ -113,8 +124,12 @@ function coverScene(random) {
   playShot(state, TEAM.player, { angle: -0.06, weight: 40, spin: 0.8 });
   playShot(state, TEAM.rival, { angle: 0.09, weight: 39, spin: -0.9 });
   launchSwept(state, TEAM.player, { angle: 0.045, weight: 38.5, spin: -0.7 }, 852, random);
+  state.ghost = {
+    points: simulateShot([], TEAM.rival, { angle: -0.03, weight: 41, spin: 0.8 }, true).path,
+    team: TEAM.rival,
+  };
   state.phase = 'slide';
-  state.message = 'Sweeping hard — hold mouse / Space to SWEEP';
+  state.message = 'Sweeping hard — hold mouse / Space to SWEEP · ghost line behind you';
   state.weight = 38;
   state.surge = 86;
   return state;
@@ -144,47 +159,33 @@ function aimScene() {
     { angle: state.aimAngle, weight: state.weight, spin: state.spin },
     true,
   ).path;
-  state.message = 'Player 2 charging the takeout — release to deliver';
+  state.ghost = {
+    points: simulateShot([], TEAM.player, { angle: 0.02, weight: 40, spin: -0.6 }, true).path,
+    team: TEAM.player,
+  };
+  state.message = 'Player 2 charging the takeout — release to deliver · ghost replay on';
   state.surge = 64;
   state.fxPopups = [{ x: 1032, y: 196, text: 'TAKEOUT!', color: '#c084fc', life: 1.4, maxLife: 1.5 }];
   return state;
 }
 
-function scoreScene() {
+function puzzleScene() {
+  // Hammer Puzzle #3 mid-aim: guard standing, hint line curling in behind
+  // it, objective in the message bar, star pips in the scoreboard.
   const state = baseState();
-  state.iceSkin = 1; // Cabin Amber
-  state.stoneSkin = 2; // Aurora Glass
-  state.end = 2;
-  state.score = [5, 1];
-  state.endScores = [[1, 0], [4, 0]];
-  state.hammer = TEAM.rival;
-  playShot(state, TEAM.player, { angle: 0.03, weight: 39.5, spin: -0.6 });
-  playShot(state, TEAM.rival, { angle: -0.05, weight: 41, spin: 0.8 });
-  playShot(state, TEAM.player, { angle: -0.015, weight: 40, spin: 0.7 });
-  playShot(state, TEAM.rival, { angle: 0.02, weight: 34, spin: -0.5 });
-  playShot(state, TEAM.player, { angle: 0.085, weight: 39, spin: -0.9 });
-  playShot(state, TEAM.rival, { angle: 0.01, weight: 68, spin: -0.3 });
-  playShot(state, TEAM.player, { angle: -0.06, weight: 40.5, spin: 0.8 });
-  playShot(state, TEAM.rival, { angle: 0.045, weight: 39, spin: -0.7 });
-  state.thrown = [MATCH.stonesPerEnd, MATCH.stonesPerEnd];
-  state.phase = 'endBanner';
-  state.banner = { title: 'You score 4!', sub: 'End 2 done · You 5 — 1 Rival' };
-  state.fxPopups = [{ x: 1032, y: 188, text: 'DOUBLE TAKEOUT ×2!', color: '#ffb020', life: 1.45, maxLife: 1.5 }];
-  const confettiColors = ['#ffb020', '#a855f7', '#34ffb0', '#7dd3fc', '#f2f7fc'];
-  for (let i = 0; i < 70; i++) {
-    state.particles.push({
-      x: 880 + ((i * 53) % 320),
-      y: 150 + ((i * 37) % 190),
-      vx: 0,
-      vy: 0,
-      life: 1.6,
-      maxLife: 1.8,
-      size: 2.4 + (i % 3),
-      color: confettiColors[i % confettiColors.length],
-      kind: 'confetti',
-    });
-  }
-  state.message = 'End 2 done · You 5 — 1 Rival';
+  const puzzle = PUZZLES[2];
+  state.mode = 'puzzles';
+  state.puzzleIndex = 2;
+  state.stones = puzzleStones(puzzle);
+  state.thrown = [0, 0];
+  state.phase = 'aim';
+  state.spin = puzzle.hint.spin;
+  state.aimAngle = puzzle.hint.angle;
+  state.puzzleHint = true;
+  state.hintPath = simulateShot(state.stones, TEAM.player, puzzle.hint, true).path;
+  state.previewPath = null; // hint line alone, so the two lines don't fight
+  state.message = `🧩 3/${PUZZLES.length} ${puzzle.name} — ${puzzle.objective} · H hint`;
+  state.surge = 38;
   return state;
 }
 
@@ -218,7 +219,7 @@ function coverPoster(random) {
 export function buildShotState(name, seed) {
   const random = createRandom(seed || 1);
   if (name === 'aim') return aimScene();
-  if (name === 'score') return scoreScene();
+  if (name === 'puzzle' || name === 'score') return puzzleScene();
   if (name === 'final') return finalScene(random);
   return coverPoster(random);
 }
