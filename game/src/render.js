@@ -20,7 +20,8 @@ import {
   STONE,
   TEAM,
 } from './config.js';
-import { inHouse } from './physics.js';
+import { inHouse, stoneSpeed } from './physics.js';
+import { PUZZLES } from './puzzles.js';
 import { cameraForState, easeCamera } from './camera.js';
 import { calledShot, houseCount, shotRockCall } from './call.js';
 import { OPPONENTS, opponentForStage, statsLine } from './cup.js';
@@ -29,9 +30,9 @@ import { ICE_SKINS, STONE_SKINS } from './skins.js';
 /** Title-screen layout (logical coordinates): five mode cards, a context
  *  row (cup ladder / difficulty / mode notes), then the skin pickers. */
 export const MODE_RECTS = MODES.map((_, i) => ({
-  x: 176 + i * 188,
+  x: 154 + i * 163,
   y: 466,
-  w: 176,
+  w: 155,
   h: 58,
 }));
 
@@ -769,6 +770,26 @@ export function createRenderer(canvas) {
         : team === TEAM.player
           ? 'YOU'
           : opponentForStage(state.cupStage || 0).name.toUpperCase();
+    if (state.mode === 'puzzles') {
+      const puzzle = PUZZLES[state.puzzleIndex || 0];
+      const stars = (state.puzzleStars || []).reduce((sum, n) => sum + (n || 0), 0);
+      text(`🧩 PUZZLE ${(state.puzzleIndex || 0) + 1} / ${PUZZLES.length} · ${puzzle.name.toUpperCase()}`, 330, 33, 15, PALETTE.muted, 'left', 700);
+      for (let i = 0; i < PUZZLES.length; i++) {
+        ctx.beginPath();
+        ctx.arc(336 + i * 17, 56, 5, 0, Math.PI * 2);
+        ctx.fillStyle =
+          (state.puzzleStars || [])[i] > 0
+            ? '#34ffb0'
+            : i === (state.puzzleIndex || 0)
+              ? PALETTE.warn
+              : 'rgba(255,255,255,0.18)';
+        ctx.fill();
+      }
+      text('STARS', 640, 32, 15, PALETTE.player, 'center', 800);
+      text(`${stars} / ${PUZZLES.length * 3}`, 640, 58, 27, PALETTE.text, 'center', 800);
+      text('ONE STONE · H = HINT LINE', 1216, 45, 15, PALETTE.accent, 'right', 800);
+      return;
+    }
     if (challenge) {
       text(`🎯 PRECISION · STONE ${Math.min(CHALLENGE.stones, state.thrown[TEAM.player] + 1)} / ${CHALLENGE.stones}`, 330, 33, 15, PALETTE.muted, 'left', 700);
       for (let i = 0; i < CHALLENGE.stones; i++) {
@@ -837,6 +858,9 @@ export function createRenderer(canvas) {
           : state.phase === 'aiAim' || state.phase === 'aiSlide'
             ? 'Rival stone'
             : '';
+    if (state.iceCondition) {
+      text(`🧊 ${state.iceCondition.name}`, 1216, 64, 11.5, '#7dd3fc', 'right', 800);
+    }
     if (turnText) {
       const turnColor =
         state.phase === 'aiAim' || state.phase === 'aiSlide' || (versus && state.turnTeam === TEAM.rival)
@@ -879,6 +903,19 @@ export function createRenderer(canvas) {
         `${state.mode === 'versus' ? (call.team === TEAM.player ? 'PLAYER 1' : 'PLAYER 2') : call.team === TEAM.player ? 'YOU' : 'RIVAL'} · ${call.cm} cm`,
         952, 109, 16.5, PALETTE.text, 'left', 800);
       text(`house ${count[TEAM.player]}–${count[TEAM.rival]}`, 1214, 109, 13.5, PALETTE.accent, 'right', 700);
+    }
+    // Live telemetry while a stone slides: speed, distance to the button,
+    // spin — the numbers a broadcast would put on screen.
+    if ((state.phase === 'slide' || state.phase === 'aiSlide') && state.sweepStone) {
+      const stone = state.sweepStone;
+      const speed = stoneSpeed(stone);
+      const toButton = Math.hypot(stone.x - HOUSE.x, stone.y - HOUSE.y);
+      const cm = Math.round(toButton * 1.37);
+      panel(48, 134, 472, 36, 12);
+      text('⚡ TELEMETRY', 66, 152, 12.5, PALETTE.muted, 'left', 800);
+      text(
+        `${(speed * 0.045).toFixed(1)} km/h · ${cm >= 100 ? `${(cm / 100).toFixed(1)} m` : `${cm} cm`} to button · spin ${stone.spin > 0.1 ? 'out' : stone.spin < -0.1 ? 'in' : 'straight'}${state.surgeActive ? ' · SURGE' : ''}`,
+        176, 152, 15.5, '#34ffb0', 'left', 800);
     }
   }
 
@@ -964,13 +1001,13 @@ export function createRenderer(canvas) {
     ctx.lineWidth = state.surgeActive ? 2.5 : 1;
     roundedRect(ctx, 884, 668, 332, 18, 9);
     ctx.stroke();
-    text('Mouse aim · Q/E spin · hold to sweep', 1216, 700, 12.5, PALETTE.muted, 'right', 600);
+    text('Mouse aim · Q/E spin · hold to sweep · G ghost · H help', 1216, 700, 12.5, PALETTE.muted, 'right', 600);
   }
 
   // The rival skip speaks: name plate and a line of dialogue.
   function drawSpeech(state) {
     if (!state.speech || !(state.speechTimer > 0)) return;
-    if (state.mode === 'versus' || state.mode === 'challenge') return;
+    if (state.mode === 'versus' || state.mode === 'challenge' || state.mode === 'puzzles') return;
     if (state.screen !== 'play' && state.screen !== 'paused') return;
     const opp = opponentForStage(state.cupStage || 0);
     panel(748, 134, 484, 58, 14);
@@ -1055,7 +1092,7 @@ export function createRenderer(canvas) {
       ctx.fill();
     }
     text('NORTHLIGHT CURLING', FIELD.width / 2, 92, 64, PALETTE.text, 'center', 800);
-    text('AURORA CUP — sweep to charge the aurora, steal the house', FIELD.width / 2, 142, 25, '#34ffb0', 'center', 800);
+    text('AURORA CUP · 12 HAMMER PUZZLES · 2-PLAYER — sweep to charge the aurora', FIELD.width / 2, 142, 25, '#34ffb0', 'center', 800);
     text('Real rules: guards, hammer, free-guard zone · spin, weight & sweeping in your hands', FIELD.width / 2, 176, 17.5, PALETTE.muted, 'center', 600);
     drawSweeper(872, 452, 1.05, 'rgba(4,16,30,0.88)');
     drawSweeper(330, 438, 0.8, 'rgba(4,16,30,0.75)');
@@ -1070,9 +1107,9 @@ export function createRenderer(canvas) {
       ctx.lineWidth = selected ? 2.5 : 1.2;
       roundedRect(ctx, rect.x, rect.y, rect.w, rect.h, 12);
       ctx.stroke();
-      text(MODES[i].name, rect.x + rect.w / 2, rect.y + 20, 16.5,
+      text(MODES[i].name, rect.x + rect.w / 2, rect.y + 20, 15,
         selected ? '#06281a' : PALETTE.text, 'center', 800);
-      text(MODES[i].sub, rect.x + rect.w / 2, rect.y + 42, 11.5,
+      text(MODES[i].sub, rect.x + rect.w / 2, rect.y + 42, 10.5,
         selected ? '#0b4a30' : PALETTE.muted, 'center', 600);
     });
     // Context row: cup ladder, rival strength, or the mode's own note.
@@ -1100,6 +1137,12 @@ export function createRenderer(canvas) {
         text(DIFFICULTY[i].name, rect.x + rect.w / 2, rect.y + rect.h / 2, 19,
           selected ? '#0b2239' : PALETTE.text, 'center', 800);
       });
+    } else if (state.mode === 'puzzles') {
+      const stars = (state.puzzleStars || []).reduce((sum, n) => sum + (n || 0), 0);
+      text('🧩 Twelve preset ends, one hammer stone each: takeouts, freezes, blanks, steals.',
+        FIELD.width / 2, 548, 16, PALETTE.text, 'center', 700);
+      text(`Three stars a puzzle, hint line on H. Stars banked: ${stars} / ${PUZZLES.length * 3}`,
+        FIELD.width / 2, 574, 14, PALETTE.muted, 'center', 600);
     } else if (state.mode === 'versus') {
       text('👥 Two humans, one sheet: Player 1 amber vs Player 2 violet, alternating stones, hammer rules apply.',
         FIELD.width / 2, 548, 16, PALETTE.text, 'center', 700);
@@ -1151,7 +1194,7 @@ export function createRenderer(canvas) {
       });
       text(STONE_SKINS[i].name, rect.x + rect.w / 2, rect.y + 30, 11, PALETTE.text, 'center', 700);
     });
-    text('Mouse aim · Q/E spin · hold to charge · hold while sliding to sweep & surge · T mode · C/V skins',
+    text('Mouse aim · Q/E spin · hold to charge · hold while sliding to sweep & surge · T mode · C/V skins · G ghost · H help',
       FIELD.width / 2, 660, 13.5, PALETTE.muted, 'center', 600);
     const pulse = 0.75 + 0.25 * Math.sin(time * 3.2);
     ctx.globalAlpha = pulse;
@@ -1164,6 +1207,23 @@ export function createRenderer(canvas) {
     ctx.fillRect(0, 0, FIELD.width, FIELD.height);
     // Left of frame: the final house stays in view beside the result.
     panel(150, 150, 600, 420, 24);
+    if (state.mode === 'puzzles') {
+      const stars = (state.puzzleStars || []).reduce((sum, n) => sum + (n || 0), 0);
+      text('🧩 Hammer Puzzles complete', 450, 216, 38, PALETTE.text, 'center', 800);
+      text(`${stars} of ${PUZZLES.length * 3} stars`, 450, 266, 26, '#34ffb0', 'center', 800);
+      text(
+        stars >= 33 ? 'Aurora skip material.' : stars >= 24 ? 'Sharp hammer work.' : 'Every puzzle solved — now chase the third stars.',
+        450, 304, 18, PALETTE.accent, 'center', 700);
+      PUZZLES.forEach((puzzle, i) => {
+        const x = 258 + (i % 6) * 78;
+        const y = 356 + Math.floor(i / 6) * 64;
+        const got = (state.puzzleStars || [])[i] || 0;
+        text(`${'★'.repeat(got)}${'☆'.repeat(3 - got)}`, x, y, 17, got === 3 ? '#34ffb0' : PALETTE.warn, 'center', 800);
+        text(`#${i + 1}`, x, y + 22, 11.5, PALETTE.muted, 'center', 600);
+      });
+      text('Press Enter or click for the title', 450, 516, 21, PALETTE.warn, 'center', 800);
+      return;
+    }
     if (state.mode === 'challenge') {
       const score = state.challengeScore || 0;
       const grade =
@@ -1231,6 +1291,83 @@ export function createRenderer(canvas) {
       450, 516, 21, PALETTE.warn, 'center', 800);
   }
 
+  // Ghost replay: the last stone's line, dashed, with a translucent stone
+  // re-running it while you aim the next one (G toggles).
+  function drawGhost(state, time) {
+    if (!state.ghostOn || !state.ghost || state.ghost.points.length < 2) return;
+    if (state.phase !== 'aim' && state.phase !== 'charge') return;
+    const points = state.ghost.points;
+    ctx.save();
+    ctx.strokeStyle = 'rgba(226,246,255,0.4)';
+    ctx.lineWidth = 2.5;
+    ctx.setLineDash([7, 7]);
+    ctx.beginPath();
+    ctx.moveTo(points[0].x, points[0].y);
+    for (const pt of points) ctx.lineTo(pt.x, pt.y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    const idx = Math.floor((time * 26) % points.length);
+    const pt = points[idx];
+    ctx.globalAlpha = 0.45;
+    ctx.beginPath();
+    ctx.arc(pt.x, pt.y, STONE.radius, 0, Math.PI * 2);
+    ctx.fillStyle = state.ghost.team === TEAM.player ? PALETTE.player : PALETTE.rival;
+    ctx.fill();
+    ctx.globalAlpha = 0.9;
+    ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.restore();
+    text('GHOST', points[points.length - 1].x, points[points.length - 1].y - 30, 11, 'rgba(226,246,255,0.75)', 'center', 800);
+  }
+
+  // Puzzle hint line: a solving shot's path in aurora green (H in puzzles).
+  function drawHint(state) {
+    if (!state.puzzleHint || !state.hintPath || state.hintPath.length < 2) return;
+    ctx.save();
+    for (let i = 1; i < state.hintPath.length; i++) {
+      ctx.fillStyle = 'rgba(52,255,176,0.85)';
+      ctx.beginPath();
+      ctx.arc(state.hintPath[i].x, state.hintPath[i].y, 4.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    const end = state.hintPath[state.hintPath.length - 1];
+    ctx.strokeStyle = '#34ffb0';
+    ctx.lineWidth = 2.5;
+    ctx.setLineDash([5, 4]);
+    ctx.beginPath();
+    ctx.arc(end.x, end.y, STONE.radius, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+    text('HINT LINE', end.x, end.y - 32, 12, '#34ffb0', 'center', 800);
+  }
+
+  function drawHelp(state) {
+    if (!state.help) return;
+    ctx.fillStyle = 'rgba(6,16,28,0.62)';
+    ctx.fillRect(0, 0, FIELD.width, FIELD.height);
+    panel(290, 118, 700, 484, 24);
+    text('HOW TO PLAY', FIELD.width / 2, 164, 34, PALETTE.text, 'center', 800);
+    const lines = [
+      ['Aim', 'Mouse (arrow keys fine-aim) — dotted line previews the shot'],
+      ['Spin', 'Q / E or wheel — the stone curls late, aim off and bend it in'],
+      ['Weight', 'Hold mouse / Space to charge, release to deliver'],
+      ['Sweep', 'Hold while sliding: farther, straighter, charges Aurora Surge'],
+      ['Surge', 'Full meter: friction drops, the line holds — steal the house'],
+      ['Rules', 'Hammer, guards, hog line & free-guard zone all enforced'],
+      ['Ice', 'Living ice changes each end: glass, frost, melt, championship'],
+      ['Ghost', 'G replays your last stone as a ghost while you aim'],
+      ['Puzzles', '12 hammer puzzles, ★★★ each — H shows a solving hint line'],
+      ['Keys', 'T mode · C/V skins · P pause · R restart · M mute · H help'],
+    ];
+    lines.forEach(([label, body], i) => {
+      const y = 206 + i * 36;
+      text(label.toUpperCase(), 348, y, 14, PALETTE.warn, 'left', 800);
+      text(body, 470, y, 15.5, PALETTE.text, 'left', 600);
+    });
+    text('Click or press H to close', FIELD.width / 2, 576, 17, PALETTE.accent, 'center', 800);
+  }
+
   function draw(state, time) {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = PALETTE.backdropTop;
@@ -1262,6 +1399,8 @@ export function createRenderer(canvas) {
 
     // Brush trails under the stones.
     for (const s of state.stones) if (s.active) drawBrushTrail(s);
+    drawGhost(state, time);
+    drawHint(state);
     if (state.phase === 'aim' || state.phase === 'charge' || state.phase === 'aiAim') drawPreview(state);
 
     // The stone about to be delivered waits at the hack.
@@ -1339,7 +1478,8 @@ export function createRenderer(canvas) {
     }
     if (state.screen === 'title') drawTitle(state, time);
     else if (state.screen === 'over') drawOver(state);
-    else if (state.screen === 'paused') {
+    drawHelp(state);
+    if (state.screen === 'paused') {
       ctx.fillStyle = 'rgba(6,16,28,0.5)';
       ctx.fillRect(0, 0, FIELD.width, FIELD.height);
       panel(440, 280, 400, 160, 20);
