@@ -19,6 +19,7 @@ import {
   SURGE,
   TEAM,
   challengePoints,
+  iceForEnd,
   modeById,
 } from './config.js';
 import { createRandom } from './random.js';
@@ -31,6 +32,7 @@ import {
   clamp,
   createStone,
   scoreEnd,
+  setIceFriction,
   simulateShot,
   stepStones,
   stoneSpeed,
@@ -49,6 +51,7 @@ import { createStats, opponentForStage } from './cup.js';
 import { ICE_SKINS, STONE_SKINS, loadSkins, saveSkins } from './skins.js';
 import { buildShotState } from './shots.js';
 import { settleCommentary } from './call.js';
+import { PUZZLES, PUZZLE_STARS_KEY, evaluatePuzzle, puzzleStones } from './puzzles.js';
 
 const params = new URLSearchParams(window.location.search);
 const seedParam = Number.parseInt(params.get('seed') ?? '', 10);
@@ -87,7 +90,7 @@ function createState() {
     trailTimer: 0,
     guardSnapshot: null,
     // Aurora Cup ladder and signature mechanic (see cup.js / config SURGE).
-    mode: 'cup', // cup | quick | exhibition | versus (local 2P) | challenge
+    mode: 'cup', // cup | quick | exhibition | versus | challenge | puzzles
     ends: MATCH.ends, // match length for this mode
     turnTeam: TEAM.player, // whose stone is being played right now
     cupStage: 0, // which rival skip on the ladder
@@ -107,11 +110,28 @@ function createState() {
     challengeScore: 0,
     challengeBest: 0,
     challengeShots: [], // points per stone, for the result card
+    // Hammer Puzzles, ghost replay, living ice, help overlay.
+    puzzleIndex: 0,
+    puzzleStars: [], // best stars per puzzle, persisted
+    puzzleResult: null,
+    puzzleHint: false,
+    hintPath: null,
+    ghost: null, // { points, team } trajectory of the last delivered stone
+    ghostOn: true,
+    ghostRecording: null,
+    iceCondition: null,
+    help: false,
   };
 }
 
 const state = createState();
 Object.assign(state, loadSkins());
+try {
+  const savedStars = JSON.parse(window.localStorage.getItem(PUZZLE_STARS_KEY) ?? '[]');
+  if (Array.isArray(savedStars)) state.puzzleStars = savedStars.slice(0, PUZZLES.length);
+} catch {
+  state.puzzleStars = [];
+}
 try {
   state.challengeBest =
     Number.parseInt(window.localStorage.getItem('northlight-curling.challengeBest') ?? '', 10) || 0;
@@ -143,13 +163,18 @@ function opponent() {
 /** Display name for a team in the current mode (versus is two humans). */
 function teamName(team) {
   if (state.mode === 'versus') return team === TEAM.player ? 'Player 1' : 'Player 2';
-  if (state.mode === 'challenge') return 'You';
+  if (state.mode === 'challenge' || state.mode === 'puzzles') return 'You';
   return team === TEAM.player ? 'You' : opponent().name;
 }
 
 /** Both sides are human in local versus; the challenge is solo. */
 function isHuman(team) {
-  return state.mode === 'versus' || state.mode === 'challenge' || team === TEAM.player;
+  return (
+    state.mode === 'versus' ||
+    state.mode === 'challenge' ||
+    state.mode === 'puzzles' ||
+    team === TEAM.player
+  );
 }
 
 function fxPopup(x, y, text, color) {
@@ -196,13 +221,41 @@ function resetMatch() {
   state.shake = 0;
   state.challengeScore = 0;
   state.challengeShots = [];
+  state.ghost = null;
+  state.puzzleResult = null;
+  if (state.mode === 'puzzles') {
+    const firstUnsolved = PUZZLES.findIndex((_, i) => !(state.puzzleStars[i] > 0));
+    state.puzzleIndex = firstUnsolved === -1 ? 0 : firstUnsolved;
+  }
   if (state.mode === 'cup') state.difficulty = opponent().difficulty;
-  if (state.mode !== 'versus' && state.mode !== 'challenge') setSpeech(opponent().lines.intro);
+  if (state.mode !== 'versus' && state.mode !== 'challenge' && state.mode !== 'puzzles')
+    setSpeech(opponent().lines.intro);
   else state.speech = '';
   startEnd();
 }
 
 function startEnd() {
+  // Living ice: match ends change character; solo modes play on true ice
+  // so puzzle hints and challenge scores stay comparable.
+  state.iceCondition =
+    state.mode === 'challenge' || state.mode === 'puzzles'
+      ? { name: 'TRUE ICE', scale: 1, note: 'true ice' }
+      : iceForEnd(state.end);
+  setIceFriction(state.iceCondition.scale);
+  if (state.mode === 'puzzles') {
+    const puzzle = PUZZLES[state.puzzleIndex];
+    state.stones = puzzleStones(puzzle);
+    state.surge = 0;
+    state.surgeActive = false;
+    state.thrown = [0, 0];
+    state.banner = null;
+    state.screen = 'play';
+    state.puzzleHint = false;
+    state.hintPath = null;
+    beginTurn();
+    announce(`Puzzle ${state.puzzleIndex + 1} of ${PUZZLES.length}: ${puzzle.name}. ${puzzle.objective}.`);
+    return;
+  }
   state.stones = [];
   state.surge = 0;
   state.surgeActive = false;
@@ -215,7 +268,8 @@ function startEnd() {
   } else {
     announce(
       `End ${state.end} of ${state.ends}. Score ${teamName(TEAM.player)} ${state.score[0]}, ` +
-        `${teamName(TEAM.rival)} ${state.score[1]}. ${teamName(state.hammer)} holds the hammer.`,
+        `${teamName(TEAM.rival)} ${state.score[1]}. ${teamName(state.hammer)} holds the hammer. ` +
+        `Ice: ${state.iceCondition.name} — ${state.iceCondition.note}.`,
     );
   }
 }
@@ -226,6 +280,14 @@ function beginTurn() {
   state.sweepStone = null;
   state.weight = 0;
   state.chargeDir = 1;
+  if (state.mode === 'puzzles') {
+    const puzzle = PUZZLES[state.puzzleIndex];
+    state.turnTeam = TEAM.player;
+    state.phase = 'aim';
+    state.spin = 0;
+    state.message = `🧩 ${state.puzzleIndex + 1}/${PUZZLES.length} ${puzzle.name} — ${puzzle.objective} · H hint`;
+    return;
+  }
   if (state.mode === 'challenge') {
     if (state.thrown[TEAM.player] >= CHALLENGE.stones) {
       finishChallenge();
@@ -277,7 +339,7 @@ function deliver(team, shot) {
   // Free guard zone: remember protected opponent guards before the shot.
   const deliveriesBefore = state.thrown[0] + state.thrown[1];
   state.guardSnapshot =
-    deliveriesBefore < 4
+    state.mode !== 'puzzles' && deliveriesBefore < 4
       ? freeGuardStones(state.stones, team).map((s) => ({ id: s.id, x: s.x, y: s.y }))
       : null;
   state.shotSnapshot = {
@@ -293,6 +355,7 @@ function deliver(team, shot) {
   stone.spin = shot.spin;
   stone.moving = true;
   state.stones.push(stone);
+  state.ghostRecording = [{ x: stone.x, y: stone.y }];
   state.thrown[team]++;
   state.sweepStone = stone;
   state.previewPath = null;
@@ -300,7 +363,9 @@ function deliver(team, shot) {
   state.message = isHuman(team)
     ? state.mode === 'versus'
       ? `${teamName(team)} sweeping — hold to SWEEP & charge the aurora`
-      : 'Hold to SWEEP — charge the aurora, ride the surge'
+      : state.mode === 'puzzles'
+        ? 'Hold to SWEEP — bend it home'
+        : 'Hold to SWEEP — charge the aurora, ride the surge'
     : `${opponent().name}'s stone sliding…`;
   audio.release();
 }
@@ -355,6 +420,39 @@ function settleShot() {
     if (points >= 60) celebrate(HOUSE.x, HOUSE.y - 40, 42);
     if (points > 0) audio.score(points >= 60 ? 3 : 1, true);
   }
+  // Ghost replay: keep this stone's line for the next aim (G toggles).
+  if (state.ghostRecording && state.ghostRecording.length > 12) {
+    state.ghost = { points: state.ghostRecording, team: state.shotSnapshot?.team ?? TEAM.player };
+  }
+  state.ghostRecording = null;
+  // Hammer Puzzles verdict: stars, persistence, then advance or retry.
+  if (state.mode === 'puzzles' && delivered) {
+    const puzzle = PUZZLES[state.puzzleIndex];
+    const verdict = evaluatePuzzle(puzzle, state.stones, delivered);
+    state.puzzleResult = verdict;
+    if (verdict.solved) {
+      const best = Math.max(state.puzzleStars[state.puzzleIndex] || 0, verdict.stars);
+      state.puzzleStars[state.puzzleIndex] = best;
+      try {
+        window.localStorage.setItem(PUZZLE_STARS_KEY, JSON.stringify(state.puzzleStars));
+      } catch {
+        // Stars just will not persist in private mode.
+      }
+      state.message = `${'★'.repeat(verdict.stars)}${'☆'.repeat(3 - verdict.stars)} ${puzzle.name} solved!`;
+      fxPopup(HOUSE.x, HOUSE.y - 84, `${'★'.repeat(verdict.stars)} SOLVED!`, '#34ffb0');
+      celebrate(HOUSE.x, HOUSE.y - 50, 46);
+      audio.score(3, true);
+    } else {
+      state.message = `Not yet — ${puzzle.objective}. Same puzzle again (H for the hint line)`;
+      fxPopup(delivered.x, delivered.y - 56, 'NOT YET', '#9db8cc');
+    }
+    state.shotSnapshot = null;
+    state.surgeActive = false;
+    announce(state.message);
+    state.phase = 'puzzleDone';
+    state.timer = 2.4;
+    return;
+  }
   // Stats card and rival voice, from what the shot actually did.
   if (state.shotSnapshot && isHuman(state.shotSnapshot.team) && delivered) {
     state.stats.stones++;
@@ -366,7 +464,7 @@ function settleShot() {
     const call = settleCommentary(state.stones, delivered);
     if (call.startsWith('Shot rock')) {
       state.stats.shotRocks++;
-      if (state.mode !== 'versus' && state.mode !== 'challenge') {
+      if (state.mode !== 'versus' && state.mode !== 'challenge' && state.mode !== 'puzzles') {
         setSpeech(opponent().lines.playerShotRock);
       }
     }
@@ -459,6 +557,16 @@ function finishChallenge() {
   );
 }
 
+function finishPuzzles() {
+  state.screen = 'over';
+  state.phase = 'over';
+  state.banner = null;
+  celebrate(HOUSE.x, HOUSE.y - 80, 90);
+  audio.fanfare(true);
+  const total = state.puzzleStars.reduce((sum, n) => sum + (n || 0), 0);
+  announce(`All ${PUZZLES.length} hammer puzzles solved. ${total} of ${PUZZLES.length * 3} stars.`);
+}
+
 function spawnSpray(x, y, count, color) {
   for (let i = 0; i < count; i++) {
     const ang = random() * Math.PI * 2;
@@ -546,11 +654,21 @@ function update(dt) {
     return;
   }
 
-  if (state.phase === 'between' || state.phase === 'endBanner') {
+  if (state.phase === 'between' || state.phase === 'endBanner' || state.phase === 'puzzleDone') {
     state.timer -= dt;
     audio.updateSlide(0, 0);
     if (state.timer > 0) return;
-    if (state.phase === 'between') {
+    if (state.phase === 'puzzleDone') {
+      if (state.puzzleResult?.solved) {
+        if (state.puzzleIndex >= PUZZLES.length - 1) finishPuzzles();
+        else {
+          state.puzzleIndex++;
+          startEnd();
+        }
+      } else {
+        startEnd(); // retry the same puzzle
+      }
+    } else if (state.phase === 'between') {
       beginTurn();
     } else if (state.end >= state.ends) {
       finishMatch();
@@ -580,7 +698,7 @@ function update(dt) {
           if (state.phase === 'slide') {
             state.stats.surges++;
             state.message = 'AURORA SURGE — the lights sweep with you!';
-            if (state.mode !== 'versus' && state.mode !== 'challenge') {
+            if (state.mode !== 'versus' && state.mode !== 'challenge' && state.mode !== 'puzzles') {
               setSpeech(opponent().lines.surge);
             }
           }
@@ -636,6 +754,10 @@ function update(dt) {
     state.trailTimer -= dt;
     if (state.trailTimer <= 0) {
       state.trailTimer = 0.026;
+      if (state.ghostRecording && stone && stone.moving) {
+        state.ghostRecording.push({ x: stone.x, y: stone.y });
+        if (state.ghostRecording.length > 420) state.ghostRecording.shift();
+      }
       for (const s of state.stones) {
         if (!s.active || !s.moving || stoneSpeed(s) < 26) continue;
         s.trail.push({
@@ -669,6 +791,12 @@ function update(dt) {
 function startFromTitle() {
   audio.unlock();
   audio.click();
+  if (state.screen === 'over' && state.mode === 'puzzles') {
+    state.screen = 'title';
+    state.phase = 'title';
+    state.stones = [];
+    return;
+  }
   if (state.screen === 'over' && state.mode === 'cup') {
     if (state.cupOutcome === 'advance') {
       state.cupStage++;
@@ -701,6 +829,10 @@ canvas.addEventListener('pointermove', (event) => {
 canvas.addEventListener('pointerdown', (event) => {
   audio.unlock();
   mouseDown = true;
+  if (state.help) {
+    state.help = false;
+    return;
+  }
   if (state.screen === 'title') {
     const point = renderer.toField(event);
     const hit = (rects) =>
@@ -768,6 +900,25 @@ window.addEventListener('keydown', (event) => {
   if (event.repeat) return;
   keys.add(code);
   audio.unlock();
+  if (code === 'KeyG') {
+    state.ghostOn = !state.ghostOn;
+    state.message = state.ghostOn ? 'Ghost replay on (G)' : 'Ghost replay off (G)';
+    return;
+  }
+  if (code === 'KeyH') {
+    if (state.mode === 'puzzles' && state.phase === 'aim') {
+      state.puzzleHint = !state.puzzleHint;
+      state.hintPath = state.puzzleHint
+        ? simulateShot(state.stones, TEAM.player, PUZZLES[state.puzzleIndex].hint, true).path
+        : null;
+      state.message = state.puzzleHint
+        ? 'Hint line shown — match its weight and spin, then sweep to taste'
+        : `🧩 ${PUZZLES[state.puzzleIndex].name} — ${PUZZLES[state.puzzleIndex].objective}`;
+    } else {
+      state.help = !state.help;
+    }
+    return;
+  }
   if (code === 'KeyM') {
     audio.setMuted(!audio.muted);
     state.message = audio.muted ? 'Sound off (M)' : 'Sound on (M)';
@@ -939,14 +1090,34 @@ function runSelfTest() {
     'aurora cup ladder escalates',
     [0, 1, 2].every((i) => opponentForStage(i).difficulty === i && opponentForStage(i).name.length > 3),
   );
-  // Match styles: five modes with sane lengths, versus is two humans.
+  // Match styles: six modes with sane lengths, versus is two humans.
   check(
-    'five match styles',
-    MODES.length === 5 &&
+    'six match styles',
+    MODES.length === 6 &&
       modeById('quick').ends === 2 &&
       modeById('versus').ends === 4 &&
-      modeById('challenge').ends === 0,
+      modeById('challenge').ends === 0 &&
+      modeById('puzzles').ends === 0,
   );
+  // Every hammer puzzle's hint line really solves it through the physics.
+  check(
+    `all ${PUZZLES.length} puzzle hints solve`,
+    PUZZLES.every((puzzle) => {
+      const sim = simulateShot(puzzleStones(puzzle), TEAM.player, puzzle.hint, false);
+      return evaluatePuzzle(puzzle, sim.stones, sim.delivered).solved;
+    }),
+  );
+  // Living ice: glass ice runs longer than frost at the same weight.
+  {
+    const runOn = (scale) => {
+      setIceFriction(scale);
+      return simulateShot([], TEAM.player, { angle: 0, weight: 34, spin: 0 }, false).delivered.x;
+    };
+    const glass = runOn(0.93);
+    const frost = runOn(1.08);
+    setIceFriction(1);
+    check('living ice changes the run', glass > frost + 60);
+  }
   // Precision challenge ring points, tightest ring pays most.
   check(
     'challenge ring points',
