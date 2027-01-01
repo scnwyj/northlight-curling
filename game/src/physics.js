@@ -7,6 +7,20 @@ import { HOUSE, SHEET, SHOT, STONE, SURGE, SWEEP } from './config.js';
 
 let nextId = 1;
 
+// Living ice (config ICE_CONDITIONS): one friction scale for the whole
+// sheet, set per end by main.js. Live play, the aim preview, the AI's
+// planner and simulations all step through here, so they can never
+// disagree about how fast tonight's ice is.
+let iceFrictionScale = 1;
+
+export function setIceFriction(scale) {
+  iceFrictionScale = scale > 0 ? scale : 1;
+}
+
+export function iceFriction() {
+  return iceFrictionScale;
+}
+
 export function createStone(team, x, y) {
   return {
     id: nextId++,
@@ -73,7 +87,9 @@ export function stepStones(stones, dt, swept, events) {
     const surging = sweeping && s.surge;
     // Friction opposes travel.
     const friction =
-      STONE.friction * (surging ? SURGE.frictionScale : sweeping ? SWEEP.frictionScale : 1);
+      STONE.friction *
+      iceFrictionScale *
+      (surging ? SURGE.frictionScale : sweeping ? SWEEP.frictionScale : 1);
     let ax = -ux * friction;
     let ay = -uy * friction;
     // Curl: sideways acceleration to the right of travel for positive spin,
