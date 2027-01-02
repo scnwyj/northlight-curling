@@ -11,6 +11,7 @@ import {
   inHouse,
   scoreEnd,
   shotRock,
+  iceFriction,
   simulateShot,
   speedForDistance,
   speedToWeight,
@@ -136,7 +137,7 @@ function candidateShots(stones, team, stonesLeft, hasHammer) {
  * seeded source. Returns { angle, weight, spin, kind, label }.
  */
 export function chooseShot(stones, team, context, difficulty, random) {
-  const { stonesLeft, hasHammer } = context;
+  const { stonesLeft, hasHammer, scoreDiff = 0, end = 1, ends = 4 } = context;
   const candidates = candidateShots(stones, team, stonesLeft, hasHammer);
   const scored = candidates.map((shot) => {
     const { stones: after } = simulateShot(stones, team, shot, false);
@@ -154,6 +155,16 @@ export function chooseShot(stones, team, context, difficulty, random) {
     if (shot.kind === 'guard' && deliveredCount < 4) value += 4.2;
     if (shot.kind === 'guard' && !hasHammer && deliveredCount < 2) value += 9;
     if (shot.kind === 'takeout' && deliveredCount < 4) value -= 2.0;
+    // Score awareness: the last end is played for the match, not the layout.
+    // Tied with hammer, a blank keeps the hammer for the extra end; trailing
+    // late, only multi-point layouts are worth building; leading late,
+    // clearing the house protects the lead.
+    const lastEnd = end >= ends;
+    const result = scoreEnd(after);
+    if (lastEnd && scoreDiff === 0 && hasHammer && result.team === -1) value += 3.5;
+    if (lastEnd && scoreDiff < 0 && result.team === team) value += result.points * 2.5;
+    if (lastEnd && scoreDiff > 0 && shot.kind === 'takeout') value += 2.0;
+    if (!lastEnd && scoreDiff <= -2 && shot.kind === 'draw') value += 0.8; // chase two
     return { shot, value };
   });
   scored.sort((a, b) => b.value - a.value);
@@ -183,7 +194,7 @@ export function rivalShouldSweep(stone, shotKind) {
   if (!stone.moving || shotKind === 'takeout') return false;
   const speed = Math.hypot(stone.vx, stone.vy);
   // Rough stopping point if left alone.
-  const runOut = (speed * speed) / (2 * STONE.friction);
+  const runOut = (speed * speed) / (2 * STONE.friction * iceFriction()); // living ice priced in
   const stopX = stone.x + runOut;
   return stone.x > SHEET.hogX - 260 && stopX < HOUSE.x - 30 && speed > 40;
 }
