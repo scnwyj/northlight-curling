@@ -53,7 +53,8 @@ export function speedToWeight(speed) {
 
 /** Release speed that stops after travelling `distance` px, unswept. */
 export function speedForDistance(distance) {
-  return Math.sqrt(2 * STONE.friction * Math.max(0, distance));
+  // Living ice: the planner, preview and rival all price the same sheet.
+  return Math.sqrt(2 * STONE.friction * iceFrictionScale * Math.max(0, distance));
 }
 
 export function stoneSpeed(s) {
