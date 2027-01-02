@@ -1,9 +1,10 @@
-// Northlight Curling — Aurora Cup championship, local 2-player versus and
-// a precision challenge, with rink/stone skins, for the make.fun
-// best-curling-game bounty (Node 22, standard library only). The game is this
-// directory's game/ folder: plain static files a desktop browser loads offline
-// (game/index.html and its ES modules, no library, no network request, no
-// build step). Four ends against an AI skip that plans draws, guards and
+// Northlight Curling — sweep to charge the aurora: 12 hammer puzzles,
+// Aurora Cup, 2-player, ghost replay, live telemetry, living ice,
+// synthesised granite-clack audio, career & achievements — for the
+// make.fun best-curling-game bounty (Node 22, standard library only).
+// The game is this directory's game/ folder: plain static files a browser
+// loads offline (game/index.html and its ES modules, no library, no
+// network request, no build step). Four ends against an AI skip that plans draws, guards and
 // takeouts with the game's own physics; aim, spin, weight and sweeping are
 // all in the player's hands, with synthesised WebAudio sound.
 //
