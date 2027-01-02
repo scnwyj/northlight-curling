@@ -1195,7 +1195,11 @@ export function createRenderer(canvas) {
       text(STONE_SKINS[i].name, rect.x + rect.w / 2, rect.y + 30, 11, PALETTE.text, 'center', 700);
     });
     text('Mouse aim · Q/E spin · hold to charge · hold while sliding to sweep & surge · T mode · C/V skins · G ghost · H help',
-      FIELD.width / 2, 660, 13.5, PALETTE.muted, 'center', 600);
+      FIELD.width / 2, 646, 13.5, PALETTE.muted, 'center', 600);
+    // Synthesised-audio readout: granite-clack layers, volume, mute.
+    const vol = state.muted ? 'muted' : `${Math.round((state.volume ?? 0.7) * 100)}%`;
+    text(`🔊 granite-clack audio · volume ${vol} · M mute · +/- volume`,
+      FIELD.width / 2, 664, 12.5, PALETTE.muted, 'center', 600);
     const pulse = 0.75 + 0.25 * Math.sin(time * 3.2);
     ctx.globalAlpha = pulse;
     text('Click or press Enter to play', FIELD.width / 2, 688, 21, PALETTE.warn, 'center', 800);
@@ -1358,7 +1362,8 @@ export function createRenderer(canvas) {
       ['Ice', 'Living ice changes each end: glass, frost, melt, championship'],
       ['Ghost', 'G replays your last stone as a ghost while you aim'],
       ['Puzzles', '12 hammer puzzles, ★★★ each — H shows a solving hint line'],
-      ['Keys', 'T mode · C/V skins · P pause · R restart · M mute · H help'],
+      ['Keys', 'T mode · C/V skins · P pause · R restart · M mute · +/- volume · H help'],
+      ['Sound', 'Synthesised granite tick/clack/crash, ice rumble, aurora pad'],
     ];
     lines.forEach(([label, body], i) => {
       const y = 206 + i * 36;
