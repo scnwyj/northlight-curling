@@ -1,11 +1,14 @@
-# Northlight Curling — 12 hammer puzzles with hint lines, Aurora Cup, local 2-player, precision · ghost replay, live telemetry, living ice · synthesised granite-clack audio · sweep to charge the aurora
+# Northlight Curling — sweep to charge the aurora: 12 hammer puzzles, Aurora Cup, 2-player · ghost replay, live telemetry, living ice
 
 [![make.fun](https://make.fun/badge/best-curling-game-20261228-2125.svg)](https://make.fun/bounty/best-curling-game-20261228-2125)
 [![rank](https://make.fun/badge/best-curling-game-20261228-2125/scnwyj/northlight-curling/rank.svg)](https://make.fun/bounty/best-curling-game-20261228-2125)
 [![reward](https://make.fun/badge/best-curling-game-20261228-2125/scnwyj/northlight-curling/reward.svg)](https://make.fun/bounty/best-curling-game-20261228-2125)
 
-**Curling under the aurora.** An original curling game in plain static
-files — no build step, no libraries, no network requests.
+**Curling under the aurora.** Six modes, one physics engine: aim preview,
+the rival planner, puzzle hint lines and the ghost replay all simulate with
+the same `physics.js`, so what the preview shows is what the sheet does.
+An original curling game in plain static files — no build step, no
+libraries, no network requests.
 
 - **A real match:** four ends, five stones per team per end, hammer passing
   to the team that did not score, blank ends keeping it, hog-line and
@@ -30,16 +33,6 @@ files — no build step, no libraries, no network requests.
   judged with a three-star verdict that persists between visits. Press H
   for a hint line — a solving shot found by searching the game's own
   physics, so it truly works if you match its weight and spin.
-- **Rink & stone skins:** four sheets (Aurora Night, Cabin Amber, Glacier
-  Day, Neon Arena) and four stone sets (Classic Caps, Gold Trim, Aurora
-  Glass, Raw Granite), picked on the title screen and remembered between
-  visits. Cosmetic only — the same shot plays the same on every sheet.
-- **Impact feel:** collision sparks and shockwave rings scaled by the hit,
-  a granite thump under hard clacks, camera shake, TAKEOUT! call-outs,
-  confetti over a scored end, fading slide wakes behind every stone and an
-  aurora-coloured trail while surging.
-- **A stats card:** stones in the house, shot rocks, takeouts and surges,
-  tallied live and shown with the result.
 - **Shots you call and feel:** aim with a live trajectory preview, set the
   spin so the stone curls in late, charge the weight through draw and
   takeout zones, then sweep to bend the line farther and straighter.
@@ -62,6 +55,21 @@ files — no build step, no libraries, no network requests.
   puzzle-star event chimes, and a quiet aurora-pad + wind ambience. All
   WebAudio, no audio files; M mutes, +/- steps the persisted volume.
 
+- **Career & achievements:** wins, cups and nine achievements persist
+  between visits and show on the title screen; **D** starts the daily
+  challenge (same sheet for everyone, new each midnight), **A** spectates
+  an AI-vs-AI demo, **B** switches to high-contrast stones.
+- **Rink & stone skins:** four sheets (Aurora Night, Cabin Amber, Glacier
+  Day, Neon Arena) and four stone sets (Classic Caps, Gold Trim, Aurora
+  Glass, Raw Granite), picked on the title screen and remembered between
+  visits. Cosmetic only — the same shot plays the same on every sheet.
+- **Impact feel:** collision sparks and shockwave rings scaled by the hit,
+  a granite thump under hard clacks, camera shake, TAKEOUT! call-outs,
+  confetti over a scored end, fading slide wakes behind every stone and an
+  aurora-coloured trail while surging.
+- **A stats card:** stones in the house, shot rocks, takeouts and surges,
+  tallied live and shown with the result.
+
 Entered in the [make.fun best curling game bounty](https://make.fun/bounty/best-curling-game-20261228-2125).
 
 Play locally:
@@ -76,10 +84,13 @@ again while the stone slides to sweep it farther and straighter, brush trail
 and all. P pauses, R restarts, M mutes, +/- steps volume, G toggles the ghost, H opens help
 (in puzzles, H shows the hint line). On the title screen pick the match
 style, rival strength (Club / Pro / Elite) and skins — or press T for mode,
-C/V to cycle skins. Sound is synthesised with WebAudio; there are no audio
+C/V to cycle skins, D for the daily challenge, A for an AI demo, B for
+high-contrast stones. Tied matches go to an extra end. Sound is synthesised with WebAudio; there are no audio
 files.
 
 Layout: `game/` is the playable game (`game/src/` split by job: config,
-physics, ai, audio, camera, call, cup, puzzles, skins, render, shots, main), `screenshots/` holds real renders
+physics, ai, audio, camera, call (commentary), cup, puzzles, progress
+(career/achievements/daily), skins, render, shots (screenshot scenes),
+random, main), `screenshots/` holds real renders
 of the game, `main.ts` copies both to `/output` and writes `dossier.json`
 via the vendored make.fun library in `vendor/`. MIT licensed; see LICENSE.
