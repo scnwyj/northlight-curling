@@ -36,7 +36,7 @@ export const STONE = {
   friction: 70,
   /** Below this speed a stone is at rest. */
   stopSpeed: 7,
-  restitution: 0.88, // a firmer hit rolls through more; clean peel-and-stay is harder
+  restitution: 0.82, // firmer hits roll through: weight choice matters on takeouts
   /** Lateral (curl) acceleration at full spin, px/s^2, before the slowdown boost. */
   curl: 13,
 };
@@ -54,7 +54,7 @@ export const SHOT = {
 };
 
 /** Sweeping: less friction (the stone runs farther) and less curl (it holds its line). */
-export const SWEEP = { frictionScale: 0.8, curlScale: 0.35 };
+export const SWEEP = { frictionScale: 0.86, curlScale: 0.35 }; // strong, not a weight cheat
 
 export const MATCH = {
   ends: 4,
@@ -102,11 +102,9 @@ export const PALETTE = {
 };
 
 export const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
-export const BEST_KEY = 'northlight-curling.best';
-
 /** Public entry title: one-line mechanism hook plus depth signals. */
 export const GAME_TITLE =
-  'Northlight Curling — 12 hammer puzzles with hint lines, Aurora Cup, local 2-player, precision · ghost replay, live telemetry, living ice · sweep to charge the aurora';
+  'Northlight Curling — sweep to charge the aurora: 12 hammer puzzles, Aurora Cup, 2-player · ghost replay, live telemetry, living ice';
 
 /**
  * Match styles on the title screen. `ends` is the match length for the
@@ -172,7 +170,7 @@ export function challengePoints(distance, x) {
  * ride the surge through the house.
  */
 export const SURGE = {
-  chargeRate: 26, // meter points per second of sweeping
+  chargeRate: 58, // meter points/s: a draw-weight sweep ignites before the house
   drainRate: 42, // meter points per second while surging
   frictionScale: 0.62, // vs SWEEP.frictionScale while merely sweeping
   curlScale: 0.12,
