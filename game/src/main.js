@@ -46,12 +46,21 @@ import {
   ICE_SKIN_RECTS,
   MODE_RECTS,
   STONE_SKIN_RECTS,
+  TOUCH_BUTTONS,
 } from './render.js';
 import { createStats, opponentForStage } from './cup.js';
 import { ICE_SKINS, STONE_SKINS, loadSkins, saveSkins } from './skins.js';
 import { buildShotState } from './shots.js';
 import { settleCommentary } from './call.js';
 import { PUZZLES, PUZZLE_STARS_KEY, evaluatePuzzle, puzzleStones } from './puzzles.js';
+import {
+  ACHIEVEMENTS,
+  dailySeed,
+  loadAchievements,
+  loadCareer,
+  saveCareer,
+  unlock,
+} from './progress.js';
 
 const params = new URLSearchParams(window.location.search);
 const seedParam = Number.parseInt(params.get('seed') ?? '', 10);
@@ -123,6 +132,16 @@ function createState() {
     help: false,
     volume: audio.volume, // persisted level, shown on the title screen
     muted: audio.muted,
+    // Career, achievements, daily challenge, demo & accessibility (progress.js).
+    career: loadCareer(),
+    achievements: loadAchievements(),
+    daily: dailySeed(),
+    dailyActive: false,
+    demo: false, // spectate: AI vs AI exhibition
+    contrast: false, // high-contrast stone colours (B)
+    surgeMeters: [0, 0], // one aurora meter per team, never shared
+    surgedThisEnd: [false, false],
+    versusHammerFirst: TEAM.player, // rematches swap the first hammer
   };
 }
 
@@ -171,6 +190,7 @@ function teamName(team) {
 
 /** Both sides are human in local versus; the challenge is solo. */
 function isHuman(team) {
+  if (state.demo) return false;
   return (
     state.mode === 'versus' ||
     state.mode === 'challenge' ||
@@ -209,14 +229,27 @@ function setSpeech(text) {
   state.speechTimer = 3.4;
 }
 
+function award(id) {
+  const found = unlock(state.achievements, id);
+  if (found) {
+    fxPopup(HOUSE.x, HOUSE.y - 130, `🏅 ${found.name}`, '#ffd166');
+    state.message = `Achievement unlocked: ${found.name} — ${found.desc}`;
+    audio.puzzle(3);
+  }
+}
+
+// ---- Match flow: reset, ends, turns ------------------------------------
 function resetMatch() {
   state.score = [0, 0];
   state.endScores = [];
   state.end = 1;
   state.ends = modeById(state.mode).ends || MATCH.ends;
-  state.hammer = TEAM.player; // you hold the hammer first; the rival opens with a guard
+  state.hammer =
+    state.mode === 'versus' ? state.versusHammerFirst : TEAM.player; // first-end hammer
   state.stats = createStats();
   state.surge = 0;
+  state.surgeMeters = [0, 0];
+  state.surgedThisEnd = [false, false];
   state.surgeActive = false;
   state.cupOutcome = null;
   state.fxPopups = [];
@@ -260,6 +293,8 @@ function startEnd() {
   }
   state.stones = [];
   state.surge = 0;
+  state.surgeMeters = [0, 0];
+  state.surgedThisEnd = [false, false];
   state.surgeActive = false;
   state.thrown = [0, 0];
   state.banner = null;
@@ -323,20 +358,28 @@ function beginTurn() {
     state.timer = 1.05;
     state.aiShot = chooseShot(
       state.stones,
-      TEAM.rival,
+      team,
       {
-        stonesLeft: MATCH.stonesPerEnd - state.thrown[TEAM.rival],
-        hasHammer: state.hammer === TEAM.rival,
+        stonesLeft: MATCH.stonesPerEnd - state.thrown[team],
+        hasHammer: state.hammer === team,
+        scoreDiff: state.score[team] - state.score[1 - team],
+        end: state.end,
+        ends: state.ends,
       },
       DIFFICULTY[state.difficulty],
       random,
     );
     state.spin = state.aiShot.spin;
-    state.previewPath = simulateShot(state.stones, TEAM.rival, state.aiShot, true).path;
-    state.message = `${opponent().name}: ${state.aiShot.label}…`;
+    state.previewPath = state.demo
+      ? null
+      : simulateShot(state.stones, team, state.aiShot, true).path;
+    state.message = state.demo
+      ? `Demo: ${teamName(team)} — ${state.aiShot.label}…`
+      : `${opponent().name}: ${state.aiShot.label}…`;
   }
 }
 
+// ---- Delivery & settle ---------------------------------------------------
 function deliver(team, shot) {
   // Free guard zone: remember protected opponent guards before the shot.
   const deliveriesBefore = state.thrown[0] + state.thrown[1];
@@ -402,6 +445,7 @@ function settleShot() {
       );
       state.shake = Math.max(state.shake, 5 + removed * 2);
       audio.takeout(removed);
+      if (removed > 1 && state.shotSnapshot.team === TEAM.player) award('double-takeout');
       celebrate(delivered.x, delivered.y - 30, 18 + removed * 10);
     }
   }
@@ -445,6 +489,9 @@ function settleShot() {
       fxPopup(HOUSE.x, HOUSE.y - 84, `${'★'.repeat(verdict.stars)} SOLVED!`, '#34ffb0');
       celebrate(HOUSE.x, HOUSE.y - 50, 46);
       audio.puzzle(verdict.stars);
+      const solvedCount = state.puzzleStars.filter((n) => n > 0).length;
+      if (solvedCount >= 6) award('puzzle-ace');
+      if (solvedCount >= PUZZLES.length) award('puzzle-master');
     } else {
       state.message = `Not yet — ${puzzle.objective}. Same puzzle again (H for the hint line)`;
       fxPopup(delivered.x, delivered.y - 56, 'NOT YET', '#9db8cc');
@@ -484,6 +531,7 @@ function settleShot() {
   state.timer = 0.85;
 }
 
+// ---- Mode endings: ends, matches, challenge, puzzles ---------------------
 function finishEnd() {
   const result = scoreEnd(state.stones);
   const hammerBefore = state.hammer;
@@ -517,6 +565,9 @@ function finishEnd() {
   } else if (result.team === TEAM.rival && state.mode !== 'versus') {
     setSpeech(opponent().lines.rivalScores);
   }
+  if (result.team === TEAM.player && result.points >= 2 && result.team !== hammerBefore)
+    award('steal-two');
+  if (result.team === TEAM.player && state.surgedThisEnd[TEAM.player]) award('surge-steal');
   audio.score(
     result.points,
     result.team === TEAM.player,
@@ -530,6 +581,17 @@ function finishMatch() {
   state.phase = 'over';
   state.banner = null;
   const won = state.score[TEAM.player] > state.score[TEAM.rival];
+  if (!state.demo && state.mode !== 'versus') {
+    state.career.matches++;
+    if (won) state.career.wins++;
+    state.career.bestEnd = Math.max(state.career.bestEnd, state.stats.bestEnd);
+    state.career.takeouts += state.stats.takeouts;
+    state.career.surges += state.stats.surges;
+    if (state.mode === 'cup' && state.cupStage >= 2 && won) state.career.cups++;
+    saveCareer(state.career);
+    if (won) award('first-win');
+    if (state.mode === 'cup' && state.cupStage >= 2 && won) award('cup-champion');
+  }
   if (state.mode === 'cup') {
     state.cupOutcome = !won ? 'eliminated' : state.cupStage >= 2 ? 'champion' : 'advance';
     setSpeech(won ? opponent().lines.beaten : opponent().lines.wins);
@@ -561,6 +623,13 @@ function finishChallenge() {
   }
   celebrate(HOUSE.x, HOUSE.y - 80, 80);
   audio.fanfare(true);
+  if (state.challengeScore >= 300) award('precision-300');
+  if (state.dailyActive) {
+    state.career.dailies++;
+    saveCareer(state.career);
+    award('daily-done');
+    state.dailyActive = false;
+  }
   announce(
     `Precision challenge over. ${state.challengeScore} points${isBest ? ', a new best' : ''}.`,
   );
@@ -594,7 +663,9 @@ function spawnSpray(x, y, count, color) {
   if (state.particles.length > 320) state.particles.splice(0, state.particles.length - 320);
 }
 
+// ---- Update loop: physics, surge, ghost recording, effects ---------------
 function update(dt) {
+  if (state.help) return; // help overlay freezes the sheet
   if (state.speechTimer > 0) state.speechTimer -= dt;
   if (state.shake > 0) state.shake = Math.max(0, state.shake - dt * 26);
   for (const popup of state.fxPopups) {
@@ -659,7 +730,7 @@ function update(dt) {
 
   if (state.phase === 'aiAim') {
     state.timer -= dt;
-    if (state.timer <= 0) deliver(TEAM.rival, state.aiShot);
+    if (state.timer <= 0) deliver(state.turnTeam, state.aiShot);
     return;
   }
 
@@ -679,6 +750,13 @@ function update(dt) {
       }
     } else if (state.phase === 'between') {
       beginTurn();
+    } else if (state.end >= state.ends && state.score[0] === state.score[1]) {
+      // Tied match: one extra end decides it (hammer already passed on).
+      state.ends++;
+      state.end++;
+      startEnd();
+      state.message = `Tied ${state.score[0]}–${state.score[1]} — extra end, winner takes it`;
+      announce(state.message);
     } else if (state.end >= state.ends) {
       finishMatch();
     } else {
@@ -700,8 +778,11 @@ function update(dt) {
     if (state.sweeping && stone && stone.moving) {
       if (state.phase === 'slide') state.stats.sweepSeconds += dt;
       if (!state.surgeActive) {
-        state.surge = Math.min(100, state.surge + SURGE.chargeRate * dt);
-        if (state.surge >= 100) {
+        const meter = Math.min(100, state.surgeMeters[stone.team] + SURGE.chargeRate * dt);
+        state.surgeMeters[stone.team] = meter;
+        state.surge = meter;
+        if (meter >= 100) {
+          state.surgedThisEnd[stone.team] = true;
           state.surgeActive = true;
           stone.surge = true;
           if (state.phase === 'slide') {
@@ -717,9 +798,11 @@ function update(dt) {
         }
       }
     }
-    if (state.surgeActive) {
-      state.surge = Math.max(0, state.surge - SURGE.drainRate * dt);
-      if (state.surge <= 0) {
+    if (state.surgeActive && stone) {
+      const meter = Math.max(0, state.surgeMeters[stone.team] - SURGE.drainRate * dt);
+      state.surgeMeters[stone.team] = meter;
+      state.surge = meter;
+      if (meter <= 0) {
         state.surgeActive = false;
         if (stone) stone.surge = false;
       }
@@ -802,6 +885,9 @@ function update(dt) {
 // ---- Input ---------------------------------------------------------------
 
 function startFromTitle() {
+  if (state.screen === 'over' && state.mode === 'versus')
+    state.versusHammerFirst = 1 - state.versusHammerFirst;
+  if (state.screen !== 'over') state.demo = false;
   audio.unlock();
   audio.click();
   audio.setAmbience(state.screen === 'title' ? 'match' : 'title');
@@ -843,6 +929,32 @@ canvas.addEventListener('pointermove', (event) => {
 canvas.addEventListener('pointerdown', (event) => {
   audio.unlock();
   mouseDown = true;
+  if (state.screen === 'paused') {
+    state.screen = 'play';
+    announce('Playing');
+    return;
+  }
+  // Touch buttons (bottom-left cluster) work without a keyboard.
+  if (state.screen === 'play' && (state.phase === 'aim' || state.phase === 'charge')) {
+    const pt = renderer.toField(event);
+    const btn = TOUCH_BUTTONS.find(
+      (b) => pt.x >= b.x && pt.x <= b.x + b.w && pt.y >= b.y && pt.y <= b.y + b.h,
+    );
+    if (btn) {
+      if (btn.id === 'spinDown') state.spin = clamp(state.spin - 0.5, -1, 1);
+      else if (btn.id === 'spinUp') state.spin = clamp(state.spin + 0.5, -1, 1);
+      else if (btn.id === 'pause') state.screen = 'paused';
+      else if (btn.id === 'hint' && state.mode === 'puzzles') {
+        state.puzzleHint = !state.puzzleHint;
+        state.hintPath = state.puzzleHint
+          ? simulateShot(state.stones, TEAM.player, PUZZLES[state.puzzleIndex].hint, true).path
+          : null;
+      }
+      audio.click();
+      mouseDown = false;
+      return;
+    }
+  }
   if (state.help) {
     state.help = false;
     return;
@@ -939,6 +1051,11 @@ window.addEventListener('keydown', (event) => {
     state.message = audio.muted ? 'Sound off (M)' : 'Sound on (M)';
     return;
   }
+  if (code === 'KeyB' && state.screen !== 'title') {
+    state.contrast = !state.contrast;
+    state.message = state.contrast ? 'High-contrast stones on (B)' : 'High-contrast stones off (B)';
+    return;
+  }
   if (code === 'Equal' || code === 'Minus') {
     state.volume = audio.stepVolume(code === 'Equal' ? 0.1 : -0.1);
     state.muted = audio.muted;
@@ -959,12 +1076,35 @@ window.addEventListener('keydown', (event) => {
     } else if (code === 'Digit1' || code === 'Digit2' || code === 'Digit3') {
       if (state.mode === 'exhibition' || state.mode === 'quick') {
         state.difficulty = Number(code.slice(-1)) - 1;
-      } else if (state.mode === 'cup') state.cupStage = Number(code.slice(-1)) - 1;
+      } // no stage skipping: the ladder is climbed, not jumped
+    } else if (code === 'KeyA') {
+      state.demo = true;
+      state.mode = 'exhibition';
+      audio.click('mode');
+      resetMatch();
+      state.message = 'Demo match — AI vs AI. Press R or click after to play';
+    } else if (code === 'KeyD') {
+      state.dailyActive = true;
+      state.mode = 'challenge';
+      audio.click('mode');
+      resetMatch();
+      state.message = `Daily challenge ${state.daily.key} — six stones, same sheet for everyone`;
+    } else if (code === 'KeyB') {
+      state.contrast = !state.contrast;
+      state.message = state.contrast ? 'High-contrast stones on (B)' : 'High-contrast stones off (B)';
+      audio.click('skin');
     } else if (code === 'Enter' || code === 'Space') startFromTitle();
     return;
   }
   if (state.screen === 'over') {
     if (code === 'Enter' || code === 'Space' || code === 'KeyR') startFromTitle();
+    return;
+  }
+  if (code === 'Escape' && state.phase === 'charge') {
+    state.phase = 'aim';
+    chargeSource = null;
+    spaceDown = false;
+    state.message = 'Shot cancelled — aim again';
     return;
   }
   if (code === 'KeyP' || code === 'Escape') {
@@ -1045,6 +1185,7 @@ if (shotName) {
 // Exposed for automated play-testing; harmless in normal play.
 window.__northlight = { state, resetMatch, deliver, update };
 
+// ---- Self-test ------------------------------------------------------------
 function runSelfTest() {
   const results = [];
   const check = (name, ok) => results.push(`${ok ? 'PASS' : 'FAIL'} ${name}`);
@@ -1182,6 +1323,13 @@ function runSelfTest() {
       clampVolume('x') === 0.7 &&
       audio.volume >= 0 &&
       audio.volume <= 1,
+  );
+  check(
+    'career, achievements & daily seed',
+    ACHIEVEMENTS.length === 9 &&
+      dailySeed(new Date(2027, 0, 2)).seed === dailySeed(new Date(2027, 0, 2)).seed &&
+      dailySeed(new Date(2027, 0, 2)).puzzleIndex < PUZZLES.length &&
+      state.career.matches >= 0,
   );
   const summary = results.join(' · ');
   status.textContent = summary;
