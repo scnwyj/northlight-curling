@@ -1,4 +1,4 @@
-# Northlight Curling — 12 hammer puzzles with hint lines, Aurora Cup, local 2-player, precision · ghost replay, live telemetry, living ice · sweep to charge the aurora
+# Northlight Curling — 12 hammer puzzles with hint lines, Aurora Cup, local 2-player, precision · ghost replay, live telemetry, living ice · synthesised granite-clack audio · sweep to charge the aurora
 
 [![make.fun](https://make.fun/badge/best-curling-game-20261228-2125.svg)](https://make.fun/bounty/best-curling-game-20261228-2125)
 [![rank](https://make.fun/badge/best-curling-game-20261228-2125/scnwyj/northlight-curling/rank.svg)](https://make.fun/bounty/best-curling-game-20261228-2125)
@@ -55,8 +55,12 @@ files — no build step, no libraries, no network requests.
   and lantern-lit boards, a camera that pushes in on the house as stones
   slide and score, called-shot and shot-rock graphics, skip commentary,
   and a how-to-play overlay on H.
-- **Synthesised sound:** stone rumble, sweeping brush, granite clacks and
-  scoring chimes from WebAudio — no audio files.
+- **Synthesised granite-clack audio:** layered impacts by impulse — light
+  tick, classic clack, takeout crash with ice shards and a body thump, each
+  randomly detuned — plus sliding rumble that follows stone speed, brush
+  hiss, an aurora hum while surging, hog-line / steal / blank / takeout /
+  puzzle-star event chimes, and a quiet aurora-pad + wind ambience. All
+  WebAudio, no audio files; M mutes, +/- steps the persisted volume.
 
 Entered in the [make.fun best curling game bounty](https://make.fun/bounty/best-curling-game-20261228-2125).
 
@@ -69,7 +73,7 @@ preview and your last stone's ghost line), Q/E or the wheel sets spin — the st
 so aim off and let it bend in. Hold mouse/Space to charge the weight (the
 meter eases through draw weight for precision) and release to deliver; hold
 again while the stone slides to sweep it farther and straighter, brush trail
-and all. P pauses, R restarts, M mutes, G toggles the ghost, H opens help
+and all. P pauses, R restarts, M mutes, +/- steps volume, G toggles the ghost, H opens help
 (in puzzles, H shows the hint line). On the title screen pick the match
 style, rival strength (Club / Pro / Elite) and skins — or press T for mode,
 C/V to cycle skins. Sound is synthesised with WebAudio; there are no audio
