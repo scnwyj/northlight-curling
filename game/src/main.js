@@ -39,7 +39,7 @@ import {
   weightToSpeed,
 } from './physics.js';
 import { chooseShot, rivalShouldSweep } from './ai.js';
-import { createAudio } from './audio.js';
+import { clampVolume, createAudio, impactTier } from './audio.js';
 import {
   createRenderer,
   DIFFICULTY_RECTS,
@@ -121,6 +121,8 @@ function createState() {
     ghostRecording: null,
     iceCondition: null,
     help: false,
+    volume: audio.volume, // persisted level, shown on the title screen
+    muted: audio.muted,
   };
 }
 
@@ -367,7 +369,7 @@ function deliver(team, shot) {
         ? 'Hold to SWEEP — bend it home'
         : 'Hold to SWEEP — charge the aurora, ride the surge'
     : `${opponent().name}'s stone sliding…`;
-  audio.release();
+  audio.release(shot.weight);
 }
 
 function settleShot() {
@@ -399,6 +401,7 @@ function settleShot() {
         state.shotSnapshot.team === TEAM.player ? '#ffb020' : '#c084fc',
       );
       state.shake = Math.max(state.shake, 5 + removed * 2);
+      audio.takeout(removed);
       celebrate(delivered.x, delivered.y - 30, 18 + removed * 10);
     }
   }
@@ -441,10 +444,11 @@ function settleShot() {
       state.message = `${'★'.repeat(verdict.stars)}${'☆'.repeat(3 - verdict.stars)} ${puzzle.name} solved!`;
       fxPopup(HOUSE.x, HOUSE.y - 84, `${'★'.repeat(verdict.stars)} SOLVED!`, '#34ffb0');
       celebrate(HOUSE.x, HOUSE.y - 50, 46);
-      audio.score(3, true);
+      audio.puzzle(verdict.stars);
     } else {
       state.message = `Not yet — ${puzzle.objective}. Same puzzle again (H for the hint line)`;
       fxPopup(delivered.x, delivered.y - 56, 'NOT YET', '#9db8cc');
+      audio.puzzle(0);
     }
     state.shotSnapshot = null;
     state.surgeActive = false;
@@ -482,6 +486,7 @@ function settleShot() {
 
 function finishEnd() {
   const result = scoreEnd(state.stones);
+  const hammerBefore = state.hammer;
   const entry = [0, 0];
   if (result.team !== -1) {
     entry[result.team] = result.points;
@@ -512,7 +517,11 @@ function finishEnd() {
   } else if (result.team === TEAM.rival && state.mode !== 'versus') {
     setSpeech(opponent().lines.rivalScores);
   }
-  audio.score(result.points, result.team === TEAM.player);
+  audio.score(
+    result.points,
+    result.team === TEAM.player,
+    result.team === -1 ? 'blank' : result.team !== hammerBefore ? 'steal' : 'score',
+  );
   announce(`${state.banner.title}. ${state.banner.sub}`);
 }
 
@@ -528,7 +537,7 @@ function finishMatch() {
   if (state.score[TEAM.player] !== state.score[TEAM.rival]) {
     celebrate(HOUSE.x, HOUSE.y - 80, 90);
   }
-  audio.fanfare(won);
+  audio.fanfare(won, state.mode === 'cup' && state.cupOutcome === 'champion');
   announce(
     `Match over. ${teamName(TEAM.player)} ${state.score[0]}, ${teamName(TEAM.rival)} ${state.score[1]}.`,
   );
@@ -704,7 +713,7 @@ function update(dt) {
           }
           fxPopup(stone.x, stone.y - 52, 'AURORA SURGE!', '#34ffb0');
           spawnSpray(stone.x, stone.y, 26, 'rgba(52,255,170,0.95)');
-          audio.score(1, true);
+          audio.surge();
         }
       }
     }
@@ -724,8 +733,7 @@ function update(dt) {
     }
     for (const event of events) {
       if (event.type === 'hit') {
-        audio.clack(event.power);
-        if (event.power > 0.42) audio.thump(event.power);
+        audio.clack(event.power); // tick / clack / crash by impulse
         // Impact sparks, a shockwave ring and a shake scaled by the hit.
         spawnSpray(
           event.x,
@@ -780,8 +788,13 @@ function update(dt) {
         state.surgeActive ? 'rgba(52,255,170,0.95)' : 'rgba(220,242,255,0.9)',
       );
     }
+    // Hog-line confirm the moment the delivered stone crosses it live.
+    if (stone && stone.active && !stone.hogAnnounced && stone.x > SHEET.hogX) {
+      stone.hogAnnounced = true;
+      audio.hog();
+    }
     const fastest = Math.max(0, ...state.stones.filter((s) => s.active).map(stoneSpeed));
-    audio.updateSlide(Math.min(1, fastest / 560), state.sweeping ? 1 : 0);
+    audio.updateSlide(Math.min(1, fastest / 560), state.sweeping ? 1 : 0, state.surgeActive);
     if (!anyMoving(state.stones)) settleShot();
   }
 }
@@ -791,6 +804,7 @@ function update(dt) {
 function startFromTitle() {
   audio.unlock();
   audio.click();
+  audio.setAmbience(state.screen === 'title' ? 'match' : 'title');
   if (state.screen === 'over' && state.mode === 'puzzles') {
     state.screen = 'title';
     state.phase = 'title';
@@ -842,21 +856,21 @@ canvas.addEventListener('pointerdown', (event) => {
     const modePicked = hit(MODE_RECTS);
     if (modePicked >= 0) {
       state.mode = MODES[modePicked].id;
-      audio.click();
+      audio.click('mode');
       return;
     }
     const icePicked = hit(ICE_SKIN_RECTS);
     if (icePicked >= 0) {
       state.iceSkin = icePicked;
       saveSkins(state);
-      audio.click();
+      audio.click('skin');
       return;
     }
     const stonePicked = hit(STONE_SKIN_RECTS);
     if (stonePicked >= 0) {
       state.stoneSkin = stonePicked;
       saveSkins(state);
-      audio.click();
+      audio.click('skin');
       return;
     }
     const picked = hit(DIFFICULTY_RECTS);
@@ -921,7 +935,15 @@ window.addEventListener('keydown', (event) => {
   }
   if (code === 'KeyM') {
     audio.setMuted(!audio.muted);
+    state.muted = audio.muted;
     state.message = audio.muted ? 'Sound off (M)' : 'Sound on (M)';
+    return;
+  }
+  if (code === 'Equal' || code === 'Minus') {
+    state.volume = audio.stepVolume(code === 'Equal' ? 0.1 : -0.1);
+    state.muted = audio.muted;
+    state.message = `Volume ${Math.round(state.volume * 100)}% (+/-)`;
+    audio.click();
     return;
   }
   if (state.screen === 'title') {
@@ -1148,6 +1170,18 @@ function runSelfTest() {
     versusOrder[0] === TEAM.rival &&
       versusOrder[versusOrder.length - 1] === TEAM.player &&
       versusOrder.filter((t) => t === TEAM.player).length === MATCH.stonesPerEnd,
+  );
+  // Audio layers: impulse tiers, volume clamp, persisted prefs shape.
+  check(
+    'audio impact tiers & volume',
+    impactTier(0.05) === 'tick' &&
+      impactTier(0.3) === 'clack' &&
+      impactTier(0.9) === 'crash' &&
+      clampVolume(2) === 1 &&
+      clampVolume(-1) === 0 &&
+      clampVolume('x') === 0.7 &&
+      audio.volume >= 0 &&
+      audio.volume <= 1,
   );
   const summary = results.join(' · ');
   status.textContent = summary;
