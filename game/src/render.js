@@ -29,6 +29,12 @@ import { ICE_SKINS, STONE_SKINS } from './skins.js';
 
 /** Title-screen layout (logical coordinates): five mode cards, a context
  *  row (cup ladder / difficulty / mode notes), then the skin pickers. */
+export const TOUCH_BUTTONS = [
+  { id: 'spinDown', x: 24, y: 600, w: 52, h: 44, label: '⟲' },
+  { id: 'spinUp', x: 84, y: 600, w: 52, h: 44, label: '⟳' },
+  { id: 'hint', x: 144, y: 600, w: 52, h: 44, label: '?' },
+  { id: 'pause', x: 204, y: 600, w: 52, h: 44, label: '❚❚' },
+];
 export const MODE_RECTS = MODES.map((_, i) => ({
   x: 154 + i * 163,
   y: 466,
@@ -427,6 +433,7 @@ export function createRenderer(canvas) {
     return rinks[i];
   }
   let stoneSkinIndex = 0;
+  let contrastOn = false; // high-contrast accessibility stones (B)
   // Live broadcast camera; null until the first frame snaps it to its target.
   let camera = null;
   let lastTime = null;
@@ -472,6 +479,7 @@ export function createRenderer(canvas) {
     ctx.stroke();
   }
 
+  // ---- Stones & effects ----------------------------------------------------
   function drawStone(s, time, isShotRock) {
     const r = STONE.radius;
     const teamColor = s.team === TEAM.player ? PALETTE.player : PALETTE.rival;
@@ -524,6 +532,7 @@ export function createRenderer(canvas) {
     ctx.stroke();
     // Cap style follows the chosen stone skin; team colour always reads.
     const skinId = STONE_SKINS[stoneSkinIndex]?.id || 'classic';
+    const contrast = contrastOn;
     const cap = ctx.createRadialGradient(s.x - 4, s.y - 5, 2, s.x, s.y, r * 0.72);
     if (skinId === 'gold') {
       cap.addColorStop(0, '#374151');
@@ -535,6 +544,10 @@ export function createRenderer(canvas) {
     } else if (skinId === 'granite') {
       cap.addColorStop(0, '#aeb9c6');
       cap.addColorStop(1, '#6b7889');
+    } else if (contrast) {
+      // Accessibility: pure yellow vs pure blue, readable for every eye.
+      cap.addColorStop(0, s.team === TEAM.player ? '#fff176' : '#40c4ff');
+      cap.addColorStop(1, s.team === TEAM.player ? '#ffd600' : '#01579b');
     } else {
       cap.addColorStop(0, lighten(teamColor, 34));
       cap.addColorStop(1, teamColor);
@@ -757,6 +770,7 @@ export function createRenderer(canvas) {
     ctx.stroke();
   }
 
+  // ---- HUD, telemetry & call chips -----------------------------------------
   function drawHud(state) {
     panel(36, 14, FIELD.width - 72, 62, 16);
     text('NORTHLIGHT CURLING', 60, 45, 21, PALETTE.text, 'left', 800);
@@ -1072,6 +1086,7 @@ export function createRenderer(canvas) {
     });
   }
 
+  // ---- Title, result & help overlays ---------------------------------------
   function drawTitle(state, time) {
     // Poster title: aurora sky over the live rink, stones in the house,
     // the cup ladder and mode choice on a panel below.
@@ -1093,7 +1108,13 @@ export function createRenderer(canvas) {
     }
     text('NORTHLIGHT CURLING', FIELD.width / 2, 92, 64, PALETTE.text, 'center', 800);
     text('AURORA CUP · 12 HAMMER PUZZLES · 2-PLAYER — sweep to charge the aurora', FIELD.width / 2, 142, 25, '#34ffb0', 'center', 800);
-    text('Real rules: guards, hammer, free-guard zone · spin, weight & sweeping in your hands', FIELD.width / 2, 176, 17.5, PALETTE.muted, 'center', 600);
+    const career = state.career || { matches: 0, wins: 0, cups: 0 };
+    const ach = (state.achievements || []).length;
+    text(
+      career.matches > 0
+        ? `Career: ${career.wins}/${career.matches} wins · ${career.cups} cups · 🏅 ${ach}/9 achievements · D daily · A demo`
+        : 'Real rules: guards, hammer, free-guard zone · D daily challenge · A AI demo · B contrast',
+      FIELD.width / 2, 176, 17.5, PALETTE.muted, 'center', 600);
     drawSweeper(872, 452, 1.05, 'rgba(4,16,30,0.88)');
     drawSweeper(330, 438, 0.8, 'rgba(4,16,30,0.75)');
     panel(150, 448, 980, 258, 24);
@@ -1194,15 +1215,13 @@ export function createRenderer(canvas) {
       });
       text(STONE_SKINS[i].name, rect.x + rect.w / 2, rect.y + 30, 11, PALETTE.text, 'center', 700);
     });
-    text('Mouse aim · Q/E spin · hold to charge · hold while sliding to sweep & surge · T mode · C/V skins · G ghost · H help',
-      FIELD.width / 2, 646, 13.5, PALETTE.muted, 'center', 600);
-    // Synthesised-audio readout: granite-clack layers, volume, mute.
+    // One footer line, clear of the skin buttons: controls + audio readout.
     const vol = state.muted ? 'muted' : `${Math.round((state.volume ?? 0.7) * 100)}%`;
-    text(`🔊 granite-clack audio · volume ${vol} · M mute · +/- volume`,
-      FIELD.width / 2, 664, 12.5, PALETTE.muted, 'center', 600);
+    text(`Mouse aim · Q/E spin · hold to sweep & surge · T mode · C/V skins · H help · 🔊 volume ${vol} (M, +/-)`,
+      FIELD.width / 2, 660, 13, PALETTE.muted, 'center', 600);
     const pulse = 0.75 + 0.25 * Math.sin(time * 3.2);
     ctx.globalAlpha = pulse;
-    text('Click or press Enter to play', FIELD.width / 2, 688, 21, PALETTE.warn, 'center', 800);
+    text('Click or press Enter to play', FIELD.width / 2, 692, 20, PALETTE.warn, 'center', 800);
     ctx.globalAlpha = 1;
   }
 
@@ -1343,7 +1362,7 @@ export function createRenderer(canvas) {
     ctx.arc(end.x, end.y, STONE.radius, 0, Math.PI * 2);
     ctx.stroke();
     ctx.restore();
-    text('HINT LINE', end.x, end.y - 32, 12, '#34ffb0', 'center', 800);
+    text('HINT LINE', end.x - 70, end.y + 44, 12, '#34ffb0', 'center', 800);
   }
 
   function drawHelp(state) {
@@ -1364,6 +1383,8 @@ export function createRenderer(canvas) {
       ['Puzzles', '12 hammer puzzles, ★★★ each — H shows a solving hint line'],
       ['Keys', 'T mode · C/V skins · P pause · R restart · M mute · +/- volume · H help'],
       ['Sound', 'Synthesised granite tick/clack/crash, ice rumble, aurora pad'],
+      ['More', 'D daily challenge · A AI-vs-AI demo · B high-contrast stones'],
+      ['Career', 'Wins, cups and 9 achievements persist on the title screen'],
     ];
     lines.forEach(([label, body], i) => {
       const y = 206 + i * 36;
@@ -1373,6 +1394,7 @@ export function createRenderer(canvas) {
     text('Click or press H to close', FIELD.width / 2, 576, 17, PALETTE.accent, 'center', 800);
   }
 
+  // ---- Draw dispatch: world, then screen space ------------------------------
   function draw(state, time) {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = PALETTE.backdropTop;
@@ -1400,6 +1422,7 @@ export function createRenderer(canvas) {
       );
     }
     stoneSkinIndex = state.stoneSkin || 0;
+    contrastOn = Boolean(state.contrast);
     ctx.drawImage(rinkFor(state.iceSkin), 0, 0);
 
     // Brush trails under the stones.
@@ -1480,6 +1503,19 @@ export function createRenderer(canvas) {
       drawSpeech(state);
       drawBottom(state);
       drawBanner(state);
+    }
+    if (state.screen === 'play' && (state.phase === 'aim' || state.phase === 'charge')) {
+      // Touch cluster: spin, hint, pause — no keyboard needed.
+      for (const b of TOUCH_BUTTONS) {
+        ctx.fillStyle = 'rgba(10,30,52,0.72)';
+        roundedRect(ctx, b.x, b.y, b.w, b.h, 10);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+        ctx.lineWidth = 1.2;
+        roundedRect(ctx, b.x, b.y, b.w, b.h, 10);
+        ctx.stroke();
+        text(b.label, b.x + b.w / 2, b.y + b.h / 2, 18, PALETTE.text, 'center', 800);
+      }
     }
     if (state.screen === 'title') drawTitle(state, time);
     else if (state.screen === 'over') drawOver(state);
